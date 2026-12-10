@@ -158,8 +158,10 @@ const sha = (v: string) => createHash("sha256").update(v).digest();
 function passwordOk(auth: string | undefined) {
   const want = process.env.ADMIN_PASSWORD || "";
   if (!want || !auth?.startsWith("Basic ")) return false;
-  const given = Buffer.from(auth.slice(6), "base64").toString("utf8").split(":").slice(1).join(":");
-  return timingSafeEqual(sha(given), sha(want));
+  const [user, ...rest] = Buffer.from(auth.slice(6), "base64").toString("utf8").split(":");
+  // ADMIN_USER is its own setting, never taken from PUBLIC_HOST; blank = any username
+  const userOk = timingSafeEqual(sha(user), sha(process.env.ADMIN_USER || user));
+  return timingSafeEqual(sha(rest.join(":")), sha(want)) && userOk;
 }
 
 // 0 = let through, otherwise the status code to refuse with

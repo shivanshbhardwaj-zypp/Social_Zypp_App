@@ -1,0 +1,36 @@
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: listener
+      POSTGRES_PASSWORD: listener
+      POSTGRES_DB: listener
+    ports: ["127.0.0.1:5433:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    ports: ["127.0.0.1:6379:6379"]
+  # API and worker run here, not in console windows: closing a window or ending a session can't stop them
+  api: &app
+    build: .
+    image: social-listener-app
+    init: true
+    restart: unless-stopped
+    depends_on: [postgres, redis]
+    # these win over the 127.0.0.1 addresses in .env, which are for running outside Docker
+    environment:
+      DATABASE_URL: postgresql://listener:listener@postgres:5432/listener
+      REDIS_URL: redis://redis:6379
+    volumes:
+      - ./.env:/app/.env # the API keys panel saves here
+      - ./src:/app/src:ro
+    ports: ["3001:3001"]
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+  worker:
+    <<: *app
+    command: ["node", "--import", "tsx", "--env-file=.env", "src/worker.ts"]
+    ports: []
+volumes:
+  pgdata:

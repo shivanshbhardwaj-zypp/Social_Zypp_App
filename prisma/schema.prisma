@@ -1,0 +1,114 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Workspace {
+  id       Int      @id @default(autoincrement())
+  name     String
+  slug     String   @unique
+  plan       String   @default("internal")
+  aiContext  String   @default("")
+  categories Json     @default("[]")
+  excludes   String[] @default([])
+  targets    String[] @default([])
+  fetchFrom  DateTime?
+  fetchTo    DateTime?
+  skipDupUrls Boolean @default(true)
+  fetchDays     Int?
+  smartTags     String[]  @default([])
+  smartTagsAt   DateTime?
+  smartTagLimit Int       @default(5)
+  smartOn       Boolean   @default(true)
+  commentPosts  Int       @default(10) // posts whose comments are read per scan
+  deepPosts     Int       @default(5)  // unrelated niche posts whose full comments are read per day
+  ownProfiles   String[]  @default([]) // your own accounts: every rider comment on their posts is feedback
+  ownPosts      Int       @default(5)  // newest posts per own account whose comments are read per day
+  entities   Entity[]
+}
+
+model Entity {
+  id          Int       @id @default(autoincrement())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id])
+  workspaceId Int
+  name        String
+  terms       String[]
+  variants    String[]  @default([]) // other spellings (Gemini-suggested or typed), matched like terms
+  active      Boolean   @default(true)
+  mentions    Mention[]
+
+  @@unique([workspaceId, name])
+}
+
+// spending blocker: per provider caps checked before every paid call; edited from the dashboard
+model Limit {
+  provider   String  @id // youtube, search, reddit, gemini, apify
+  enabled    Boolean @default(true)
+  daily      Int?    // in the provider's unit (YouTube quota units, searches, requests, Apify runs)
+  monthly    Int?
+  usdMonthly Float?  // Apify only: stop when the account's month spend reaches this
+  paused     Boolean @default(false) // blocked by hand from the dashboard, whatever the caps say
+  overrideUntil DateTime?           // unblocked by hand: caps ignored until the provider's next daily reset
+}
+
+// posts outside the saved mentions whose full comment section was already read (deep scan reads each once)
+model ScannedPost {
+  url String   @id
+  at  DateTime @default(now())
+}
+
+// one row per provider per day (the day the provider's own quota uses)
+model Usage {
+  id        Int      @id @default(autoincrement())
+  provider  String
+  day       String
+  units     Int      @default(0)
+  requests  Int      @default(0)
+  tokens    Int      @default(0)
+  meta      Json?
+  updatedAt DateTime @updatedAt
+
+  @@unique([provider, day])
+}
+
+model Source {
+  id       Int       @id @default(autoincrement())
+  name     String    @unique
+  mentions Mention[]
+}
+
+model Mention {
+  id           Int       @id @default(autoincrement())
+  source       Source    @relation(fields: [sourceId], references: [id])
+  sourceId     Int
+  entity       Entity    @relation(fields: [entityId], references: [id])
+  entityId     Int
+  externalId   String
+  url          String
+  author       String?
+  title        String?
+  snippet      String?
+  publishedAt  DateTime?
+  discoveredAt DateTime  @default(now())
+  matched      String[]
+  sentiment    String?
+  category     String?
+  reason       String?
+  classifiedAt DateTime?
+  priority     Boolean   @default(false)
+  kind         String    @default("post") // "post" or "comment"
+  intent       String?   // Gemini: complaint, praise, question, ...
+  topic        String?   // Gemini: what the feedback is about (battery, app, payment...)
+  isRider      Boolean?  // Gemini: written by a rider/customer
+  parentUrl    String?
+  commentsScannedAt DateTime?
+  raw          Json
+
+  @@unique([entityId, sourceId, externalId])
+  @@index([discoveredAt])
+  @@index([category])
+}

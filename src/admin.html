@@ -1,0 +1,1584 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Social Listener</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: status bar, keys | sources, AI sorting rules, then filterable mentions and website feed */
+:root {
+  --bg: #f6f0e6; --surface: #fffbf5; --fg: #3a2c20; --muted: #7c6a58; --line: #e7dccb;
+  --accent: #8a5a36; --accent-ink: #ffffff; --accent-soft: #f2e5d4; --side: #efe4d4;
+  --ok: #4e7a36; --ok-soft: #e8f0dc; --warn: #a8671a; --warn-soft: #f8ead3; --bad: #a63c2c; --bad-soft: #f7e1db;
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", Consolas, monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.55 var(--font-body); }
+.wrap { max-width: 1240px; margin: 0 auto; padding-inline: 20px; padding-block: 24px 56px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+h1, h2 { font-family: var(--font-display); margin: 0; line-height: 1.15; }
+h1 { font-size: 30px; font-weight: 800; }
+h2 { font-size: 19px; font-weight: 700; }
+code { font-family: var(--font-mono); font-size: .9em; background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; }
+a { color: var(--accent); }
+.muted { color: var(--muted); margin: 4px 0 0; max-width: 80ch; }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+
+header { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; justify-content: space-between; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 500; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.chip.ok .dot { background: var(--ok); } .chip.bad .dot { background: var(--bad); } .chip.warn .dot { background: var(--warn); }
+
+.cols { display: contents; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px; min-width: 0; box-shadow: 0 1px 2px rgba(80, 55, 30, .05); }
+[hidden] { display: none !important; }
+.topbar { background: var(--surface); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+.topbar-in { max-width: 1240px; margin: 0 auto; padding: 14px 20px 0; display: grid; gap: 12px; }
+.brand { display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: center; justify-content: space-between; }
+.brand h1 { font-size: 24px; color: var(--accent); }
+.brand p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+.tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.tabs button { border: 0; border-bottom: 3px solid transparent; border-radius: 8px 8px 0 0; background: none; padding: 10px 14px; color: var(--muted); font-weight: 600; font-size: 14px; }
+.tabs button:hover:not(:disabled) { color: var(--fg); background: var(--accent-soft); }
+.tabs button[aria-selected=true] { color: var(--accent); border-bottom-color: var(--accent); background: none; }
+.more-panel { margin-top: 12px; padding: 12px 14px; border-radius: 10px; background: var(--accent-soft); }
+.tab-intro { margin: 0; color: var(--muted); font-size: 14px; }
+.panel-head { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: center; }
+
+.keys { display: grid; gap: 14px; margin-top: 16px; }
+.key { display: grid; gap: 6px; }
+.key-top { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; justify-content: space-between; }
+.key-name { font-family: var(--font-mono); font-size: 12.5px; font-weight: 500; }
+.key-state { font-size: 12.5px; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+.key-state b { color: var(--ok); font-weight: 600; }
+.key-row { display: flex; gap: 8px; }
+input[type=text], input[type=password], textarea { flex: 1; min-width: 0; width: 100%; font: 13px var(--font-mono); padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); }
+textarea { font-family: var(--font-body); font-size: 14px; resize: vertical; }
+input:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button { font: 600 13px var(--font-body); padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; white-space: nowrap; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button.link { border: 0; background: none; padding: 0; color: var(--bad); font-weight: 500; font-size: 12.5px; }
+button:disabled { opacity: .55; cursor: not-allowed; }
+.save-row { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-top: 16px; }
+.note { font-size: 13px; padding: 10px 12px; border-radius: 8px; background: var(--warn-soft); margin-top: 14px; }
+
+.sources { display: grid; gap: 14px; margin-top: 14px; }
+.source { border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: grid; gap: 10px; min-width: 0; }
+.source-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.source-name { font-family: var(--font-display); font-size: 17px; font-weight: 700; }
+.pill { font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.pill.ok, .pill.positive { background: var(--ok-soft); color: var(--ok); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.negative { background: var(--bad-soft); color: var(--bad); }
+.pill.neutral, .pill.none { background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
+.actions { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+.act { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+@media (max-width: 600px) { .wrap { padding-inline: 16px; } .panel { padding: 18px 16px; } .topbar-in { padding-inline: 16px; } }
+.cost { font-size: 12px; color: var(--muted); font-weight: 400; }
+.result { font-size: 13px; min-width: 0; margin-top: 4px; }
+.result:empty { display: none; }
+.result .sum { font-weight: 600; }
+.result.err { color: var(--bad); background: var(--bad-soft); padding: 8px 10px; border-radius: 8px; overflow-wrap: anywhere; }
+.result ol { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+.result li { overflow-wrap: anywhere; }
+.result small, td small { color: var(--muted); }
+
+.ai { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: 20px; margin-top: 14px; align-items: start; }
+@media (max-width: 900px) { .ai { grid-template-columns: minmax(0, 1fr); } }
+.field-label { display: block; font-weight: 600; font-size: 13px; margin-bottom: 6px; }
+.field-help { font-size: 12.5px; color: var(--muted); margin: 6px 0 0; }
+.cats { display: grid; gap: 8px; }
+.cat-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 5fr) auto; gap: 8px; align-items: center; }
+@media (max-width: 560px) { .cat-row { grid-template-columns: minmax(0, 1fr) auto; } .cat-row .cat-desc { grid-column: 1 / -1; grid-row: 2; } }
+.cat-fixed { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12.5px; color: var(--muted); margin-top: 10px; }
+.divider { height: 1px; background: var(--line); margin: 18px 0 14px; }
+.dirty { color: var(--warn); font-weight: 600; }
+
+.filters { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.filters button { font-weight: 500; font-size: 12.5px; padding: 4px 10px; border-radius: 999px; }
+.filters button[aria-pressed=true] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.table-wrap { overflow-x: auto; margin-top: 12px; }
+table { width: 100%; border-collapse: collapse; min-width: 760px; font-size: 13px; }
+th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--font-mono); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+td.when { white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
+td small { display: block; margin-top: 2px; }
+.empty { color: var(--muted); padding: 18px 0 6px; }
+
+.feed { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 12px; }
+@media (max-width: 800px) { .feed { grid-template-columns: minmax(0, 1fr); } }
+.feed h3 { margin: 0 0 6px; font-size: 14px; }
+.feed ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; }
+.feed li { overflow-wrap: anywhere; }
+
+input[type=number], select { font: 13px var(--font-body); padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); }
+.tagchips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.tagchips span { font: 12.5px var(--font-mono); padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); }
+input[type=date] { font: 13px var(--font-mono); padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); }
+input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); }
+a.btn { font: 600 13px var(--font-body); padding: 8px 14px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); text-decoration: none; white-space: nowrap; }
+.star { color: var(--warn); font-size: 15px; }
+td.fb-text { max-width: 520px; }
+table.lim { min-width: 820px; }
+table.lim input[type=number] { width: 96px; }
+table.lim td { vertical-align: middle; }
+td.fb-text q { quotes: "“" "”"; color: var(--fg); font-size: 13.5px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.usage { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; margin-top: 14px; }
+.ucard { border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: grid; gap: 10px; align-content: start; min-width: 0; }
+.ucard h3 { margin: 0; font-family: var(--font-display); font-size: 16px; }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.stat b { display: block; font-family: var(--font-display); font-size: 20px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.stat span { font-size: 11.5px; color: var(--muted); }
+.meter { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--ok); }
+.meter i.warn { background: var(--warn); } .meter i.bad { background: var(--bad); }
+.ucard dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 10px; margin: 0; font-size: 12.5px; }
+.ucard dt { color: var(--muted); } .ucard dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.ucard .notes { font-size: 12.5px; color: var(--muted); margin: 0; }
+#toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 10px 16px; border-radius: 8px; font-weight: 500; opacity: 0; pointer-events: none; transition: opacity .2s; max-width: calc(100vw - 32px); }
+#toast.show { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+/* dashboard shell: dark sidebar, top bar, KPI strip, chart cards */
+body { padding-left: 236px; }
+.side { position: fixed; inset: 0 auto 0 0; width: 236px; background: #3b2a1d; color: #f3e7d6; padding: 20px 14px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; z-index: 6; }
+.logo { display: flex; align-items: center; gap: 10px; font: 800 18px var(--font-display); color: #fff; padding: 0 6px; }
+.logo-mark { width: 32px; height: 32px; border-radius: 9px; background: #c99a6b; color: #3b2a1d; display: grid; place-items: center; font-size: 13px; }
+.ws { border: 1px solid #6b5140; border-radius: 10px; padding: 9px 12px; font-weight: 600; font-size: 13.5px; }
+.side .tabs { display: flex; flex-direction: column; gap: 2px; }
+.side .tabs button { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 0; border-radius: 10px; padding: 10px 12px; background: none; color: #e4d3bd; font-weight: 500; font-size: 14px; }
+.side .tabs button svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.side .tabs button:hover:not(:disabled) { background: rgba(255,255,255,.08); color: #fff; }
+.side .tabs button[aria-selected=true] { background: #c99a6b; color: #2c1e14; font-weight: 700; }
+.side .tabs button:focus-visible { outline: 2px solid #f3e7d6; }
+.bar { position: sticky; top: 0; z-index: 5; background: var(--surface); border-bottom: 1px solid var(--line); padding: 14px 28px; display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; justify-content: space-between; }
+.bar h1 { font-size: 22px; }
+.bar .tab-intro { font-size: 13px; margin: 2px 0 0; color: var(--muted); }
+.bar-act { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.bar-act select { padding: 8px 12px; font-weight: 600; }
+.wrap { padding-inline: 28px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; padding: 24px 18px; }
+.kpi { display: grid; justify-items: center; align-content: start; text-align: center; gap: 4px; padding: 8px 6px; border: 0; background: none; border-radius: 12px; font-weight: 400; white-space: normal; }
+.kpi:hover:not(:disabled) { background: var(--accent-soft); }
+.kpi:disabled { opacity: 1; cursor: default; }
+.kpi-ico { width: 52px; height: 52px; border-radius: 50%; background: var(--accent-soft); display: grid; place-items: center; color: var(--accent); margin-bottom: 4px; }
+.kpi-ico svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.kpi-label { color: var(--muted); font-size: 13.5px; }
+.kpi-num { font: 800 28px var(--font-display); color: var(--fg); font-variant-numeric: tabular-nums; }
+.kpi-num small { font: 600 12.5px var(--font-body); color: var(--muted); margin-left: 4px; }
+.kpi-sub { font-size: 12px; color: var(--muted); }
+.up { color: var(--ok); } .down { color: var(--bad); }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+.chart { position: relative; margin-top: 12px; }
+.chart svg { display: block; width: 100%; height: 280px; }
+.chart .tip { position: absolute; pointer-events: none; background: var(--fg); color: var(--surface); font-size: 12.5px; padding: 8px 10px; border-radius: 8px; white-space: nowrap; transform: translate(-50%, -115%); }
+.chart .tip b { display: block; margin-bottom: 2px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+@media (max-width: 1000px) { .grid3 { grid-template-columns: minmax(0, 1fr); } }
+.bars { display: grid; gap: 10px; margin-top: 14px; }
+.brow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; font-size: 13.5px; }
+.brow .track { grid-column: 1 / -1; height: 8px; border-radius: 99px; background: var(--accent-soft); overflow: hidden; }
+.brow .track i { display: block; height: 100%; border-radius: 99px; background: var(--accent); }
+.brow b { font-variant-numeric: tabular-nums; }
+@media (max-width: 860px) {
+  body { padding-left: 0; }
+  .side { position: static; width: auto; padding: 12px 16px; gap: 10px; }
+  .ws { display: none; }
+  .side .tabs { flex-direction: row; overflow-x: auto; }
+  .side .tabs button { width: auto; white-space: nowrap; }
+  .bar { position: static; padding: 12px 16px; }
+  .wrap { padding-inline: 16px; }
+}
+
+/* settings screens: compact cards, short help folded into <details> */
+.cardgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+.cardgrid .wide { grid-column: 1 / -1; }
+@media (max-width: 900px) { .cardgrid { grid-template-columns: minmax(0, 1fr); } }
+.cardgrid .panel { display: grid; gap: 12px; align-content: start; }
+.cardgrid .panel > .muted, .cardgrid .panel > .save-row { margin: 0; }
+.form { display: grid; gap: 10px; }
+.form .row { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 10px; align-items: center; font-size: 13.5px; color: var(--muted); }
+.form .row input[type=number] { width: 90px; }
+.form .pair { display: flex; flex-wrap: wrap; gap: 8px; }
+.form .check { display: flex; gap: 8px; align-items: center; font-size: 13.5px; }
+textarea.mono { font-family: var(--font-mono); font-size: 13px; }
+details.help { font-size: 13px; color: var(--muted); }
+details.help summary { cursor: pointer; color: var(--accent); font-weight: 600; width: fit-content; }
+details.help p { margin: 8px 0 0; line-height: 1.7; }
+.save-row { justify-content: flex-end; }
+.sources { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.source { align-content: start; }
+.source .cost { margin: 0; }
+.source button.primary { justify-self: start; }
+.source .key-row { margin-top: 8px; }
+
+/* BrandMentions-style finish: light canvas, white floating cards, pill controls, airy KPI strip */
+:root { --bg: #f7f2ea; --surface: #ffffff; --line: #ece3d6; }
+body { background: var(--bg); }
+.panel, .cardgrid .panel { border: 0; border-radius: 20px; padding: 24px 26px; box-shadow: 0 2px 4px rgba(80, 55, 30, .04), 0 10px 30px rgba(80, 55, 30, .07); }
+.panel h2 { font-family: var(--font-body); font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+.wrap { gap: 24px; padding-block: 28px 64px; }
+.bar { background: rgba(255, 255, 255, .92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); box-shadow: 0 1px 0 rgba(80, 55, 30, .03); }
+.bar h1 { font-family: var(--font-body); font-weight: 700; font-size: 21px; }
+button, a.btn, select, input[type=text], input[type=password], input[type=number], input[type=date], textarea { border-radius: 999px; }
+textarea { border-radius: 14px; }
+button, a.btn { padding: 9px 18px; }
+button.primary, a.btn { box-shadow: 0 4px 12px rgba(138, 90, 54, .22); }
+input[type=text], input[type=password], input[type=number], input[type=date], select, textarea { background: #fbf8f3; border-color: var(--line); }
+.bar-act select { background: #fff; border: 1px solid var(--line); padding: 9px 16px; min-width: 170px; }
+.chip { background: #fff; border-color: var(--line); }
+.side { background: linear-gradient(180deg, #3d2b1e 0%, #2e2017 100%); }
+.ws { border-color: #c99a6b; background: rgba(201, 154, 107, .12); display: flex; justify-content: space-between; align-items: center; }
+.ws::after { content: "▾"; color: #c99a6b; }
+.side .tabs button { border-radius: 12px; }
+.side .tabs button[aria-selected=true] { background: #c99a6b; box-shadow: 0 6px 16px rgba(0, 0, 0, .25); }
+.kpis { padding: 28px 20px; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+.kpi { gap: 2px; }
+.kpi:hover:not(:disabled) { background: none; transform: translateY(-2px); }
+.kpi { transition: transform .15s; }
+@media (prefers-reduced-motion: reduce) { .kpi { transition: none; } }
+.kpi-ico { width: 60px; height: 60px; background: none; margin-bottom: 6px; }
+.kpi-ico svg { width: 44px; height: 44px; stroke-width: 1.5; color: var(--fg); }
+.kpi-label { font-size: 14px; color: var(--muted); }
+.kpi-num { font-family: var(--font-body); font-weight: 700; font-size: 30px; }
+.chart svg { height: 300px; }
+.legend { gap: 18px; font-weight: 600; }
+.legend i { width: 12px; height: 12px; }
+th { background: #fbf8f3; }
+th:first-child { border-radius: 10px 0 0 10px; } th:last-child { border-radius: 0 10px 10px 0; }
+th { border-bottom: 0; }
+.filters button, .filters button[aria-pressed=true] { box-shadow: none; }
+.source, .ucard { border: 0; background: #fbf8f3; border-radius: 16px; }
+.more-panel { border-radius: 16px; }
+.brow .track { height: 10px; }
+
+/* three-step fetch box */
+.quick { display: grid; gap: 14px; }
+.qf { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr) auto; gap: 14px; align-items: end; }
+.qf-field { display: grid; gap: 6px; font-weight: 600; font-size: 13px; color: var(--muted); }
+.qf-field input, .qf-field select { padding: 12px 18px; font-size: 15px; font-family: var(--font-body); background: #fbf8f3; }
+.qf-go { padding: 13px 34px; font-size: 15px; }
+.qf-foot { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; align-items: center; }
+.qf-foot .check { display: flex; gap: 8px; align-items: center; font-size: 13.5px; }
+@media (max-width: 760px) { .qf { grid-template-columns: minmax(0, 1fr); } .qf-go { width: 100%; } }
+
+/* channel cards with their newest posts */
+.channels { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; margin-top: 14px; }
+.channel { background: #fbf8f3; border-radius: 16px; padding: 16px 18px; display: grid; gap: 10px; align-content: start; min-width: 0; }
+.channel header { display: flex; justify-content: space-between; align-items: baseline; }
+.channel h3 { margin: 0; font-size: 15.5px; }
+.channel header b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.ch-sum { display: flex; gap: 6px; margin: 0; }
+.channel ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.channel li { display: grid; gap: 3px; padding-top: 10px; border-top: 1px solid var(--line); min-width: 0; }
+.channel li a { color: var(--fg); text-decoration: none; font-size: 13.5px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.channel li a:hover { color: var(--accent); text-decoration: underline; }
+.channel li small { color: var(--muted); font-size: 12px; }
+.channel .see-all { color: var(--accent); justify-self: start; font-weight: 600; }
+.kpi-note { margin: -14px 6px 0; }
+.ch-snip { font-size: 12.5px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.ch-snip mark { background: var(--warn-soft); color: var(--fg); border-radius: 3px; padding: 0 2px; }
+.ch-why { font-size: 11.5px; color: var(--accent); font-weight: 600; }
+</style>
+</head>
+<body>
+<aside class="side">
+  <div class="logo"><span class="logo-mark" aria-hidden="true">SL</span><span>Social Listener</span></div>
+  <div class="ws">Zypp Electric</div>
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button type="button" role="tab" data-go="overview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Overview</span></button>
+    <button type="button" role="tab" data-go="feedback"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Feedback</span></button>
+    <button type="button" role="tab" data-go="fetch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 21h16"/></svg><span>Fetching</span></button>
+    <button type="button" role="tab" data-go="listen"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span>What to listen for</span></button>
+    <button type="button" role="tab" data-go="ai"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.5 5.5L20 11l-5.5 2.5L12 19l-2.5-5.5L4 11l5.5-2.5z"/></svg><span>AI sorting</span></button>
+    <button type="button" role="tab" data-go="spend"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15 9h-4a2 2 0 000 4h2a2 2 0 010 4H9M12 6v2m0 8v2"/></svg><span>Spending</span></button>
+    <button type="button" role="tab" data-go="keys"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9m-4 4l3 3"/></svg><span>API keys</span></button>
+    <button type="button" role="tab" data-go="feed"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg><span>Website feed</span></button>
+  </nav>
+</aside>
+<header class="bar">
+  <div>
+    <h1 id="page-title">Overview</h1>
+    <p class="tab-intro" id="tab-intro"></p>
+  </div>
+  <div class="bar-act">
+    <label class="sr-only" for="ov-days">Time range</label>
+    <select id="ov-days" data-tab="overview">
+      <option value="1">Last 24 hours</option>
+      <option value="2">Last 2 days</option>
+      <option value="7">Last 7 days</option>
+      <option value="30" selected>Last 30 days</option>
+      <option value="90">Last 3 months</option>
+      <option value="365">Last year</option>
+      <option value="0">All time</option>
+    </select>
+    <div class="chips" id="chips"><span class="chip"><span class="dot"></span>Checking…</span></div>
+  </div>
+</header>
+<div class="wrap">
+  <section class="panel quick" data-tab="overview" aria-labelledby="qf-h">
+    <h2 id="qf-h">Find mentions</h2>
+    <div class="qf">
+      <label class="qf-field"><span>1. What to look for</span>
+        <input type="text" id="qf-terms" placeholder="Zypp Electric, Akash Gupta" aria-describedby="qf-hint"></label>
+      <label class="qf-field"><span>2. How far back</span>
+        <select id="qf-days">
+          <option value="1">Last 24 hours</option>
+          <option value="2" selected>Last 2 days</option>
+          <option value="7">Last 7 days</option>
+          <option value="30">Last 30 days</option>
+          <option value="90">Last 3 months</option>
+          <option value="365">Last year</option>
+        </select></label>
+      <button type="button" class="primary qf-go" id="qf-go">3. Fetch</button>
+    </div>
+    <div class="qf-foot">
+      <span class="cost" id="qf-hint">Separate names with commas.</span>
+      <label class="check"><input type="checkbox" id="qf-paid"> Also Instagram &amp; comments (paid, uses Apify)</label>
+    </div>
+    <div class="result" id="qf-result" aria-live="polite"></div>
+  </section>
+  <section class="panel kpis" data-tab="overview" aria-label="Key numbers" id="kpis"></section>
+  <p class="cost kpi-note" data-tab="overview" id="kpi-note"></p>
+  <section class="panel" data-tab="overview" aria-labelledby="trend-h">
+    <div class="panel-head">
+      <h2 id="trend-h">Sentiment over time</h2>
+      <div class="legend" id="trend-legend"></div>
+    </div>
+    <div class="chart" id="trend"><p class="empty">Loading…</p></div>
+  </section>
+  <section class="panel" data-tab="overview" aria-labelledby="ch-h">
+    <div class="panel-head"><h2 id="ch-h">By channel</h2><span class="cost">Newest first</span></div>
+    <div class="channels" id="ov-channels"></div>
+  </section>
+  <div class="grid3" data-tab="overview">
+    <section class="panel" aria-labelledby="iss-h"><h2 id="iss-h">Top complaint topics</h2><p class="cost">Topics of negative mentions</p><div class="bars" id="ov-issues"></div></section>
+    <section class="panel" aria-labelledby="int-h"><h2 id="int-h">What people want</h2><p class="cost">Intent the AI found</p><div class="bars" id="ov-intents"></div></section>
+    <section class="panel" aria-labelledby="pl-h"><h2 id="pl-h">Where they talk</h2><p class="cost">Mentions by platform</p><div class="bars" id="ov-platforms"></div></section>
+  </div>
+
+  <div class="cols">
+    <section class="panel" aria-labelledby="keys-h" data-tab="keys">
+      <h2 id="keys-h">API keys</h2>
+      <p class="muted">Saved to <code>social-listener/.env</code> on this computer. The page never shows a saved key, only its last 4 characters.</p>
+      <form id="keys-form" autocomplete="off">
+        <div class="keys" id="keys"></div>
+        <div class="save-row">
+          <button type="submit" class="primary">Save keys</button>
+          <span class="cost">Empty boxes keep the current value.</span>
+        </div>
+      </form>
+      <p class="note">Test buttons use new keys immediately. Restart <code>pnpm worker</code> so scheduled runs use them too.</p>
+    </section>
+
+    <section class="panel" aria-labelledby="src-h" data-tab="fetch">
+      <div class="panel-head"><h2 id="src-h">Sources</h2></div>
+      <p class="muted" id="terms">Loading brand terms…</p>
+      <div class="sources" id="sources"></div>
+    </section>
+  </div>
+
+  <section class="panel" aria-labelledby="use-h" data-tab="spend">
+    <div class="panel-head">
+      <h2 id="use-h">Usage &amp; limits</h2>
+      <span class="act"><span class="cost" id="use-at"></span><button type="button" id="use-refresh">Refresh</button></span>
+    </div>
+    <p class="muted">What each API has used, what is left and when it resets. "Live" numbers come from your provider account. The rest is counted from calls this app makes, because YouTube, Reddit and Gemini have no usage API for a key.</p>
+    <div class="usage" id="usage"><p class="muted">Loading…</p></div>
+  </section>
+
+  <section class="panel" aria-labelledby="lim-h" data-tab="spend">
+    <div class="panel-head">
+      <h2 id="lim-h">Spending blocker</h2>
+      <span class="cost" id="lim-state"></span>
+    </div>
+    <p class="muted">Every paid call checks these caps first. When one is reached, that API stops until the day or month resets, or until you raise or switch off the cap here. Nothing else stops working. Leave a box empty for no cap.</p>
+    <div class="table-wrap">
+      <table class="lim">
+        <thead><tr><th>API</th><th>On</th><th>Daily cap</th><th>Monthly cap</th><th>Apify $ / month</th><th>Used today</th><th>Used this month</th><th>Status</th><th><span class="sr">Block or unblock</span></th></tr></thead>
+        <tbody id="lim-rows"><tr><td colspan="9" class="empty">Loading…</td></tr></tbody>
+      </table>
+    </div>
+    <div class="save-row">
+      <button type="button" class="primary" id="lim-save">Save limits</button>
+      <span class="cost">YouTube and Gemini days reset at midnight Pacific; the others at midnight UTC. Apify's $ figure comes from your Apify account, checked every 10 minutes.</span>
+    </div>
+    <div class="result" id="lim-result" aria-live="polite"></div>
+  </section>
+
+  <div class="cardgrid" data-tab="fetch">
+  <section class="panel" aria-labelledby="fs-h">
+    <div class="panel-head"><h2 id="fs-h">How far back</h2><span class="cost" id="fs-state"></span></div>
+    <p class="muted">Used by every scheduled fetch and "Fetch now".</p>
+    <div class="form">
+      <label class="row"><span>Period</span>
+        <select id="fs-days">
+          <option value="">Fixed dates (or everything)</option>
+          <option value="1">Today only</option>
+          <option value="7">Last 7 days</option>
+          <option value="30">Last 30 days</option>
+          <option value="90">Last 90 days</option>
+        </select></label>
+      <div class="row"><span>Or dates</span><span class="pair"><input type="date" id="fs-from" aria-label="From date"><input type="date" id="fs-to" aria-label="To date"></span></div>
+      <label class="check"><input type="checkbox" id="fs-dup"> Skip links another source already saved</label>
+    </div>
+    <div class="save-row"><button type="button" class="primary" id="save-fs">Save</button></div>
+    <div class="result" id="fs-result" aria-live="polite"></div>
+  </section>
+
+  <section class="panel" aria-labelledby="cm-h">
+    <div class="panel-head"><h2 id="cm-h">Comment reading</h2><span class="cost" id="cm-state"></span></div>
+    <p class="muted">Reads comments under posts already found and keeps the ones about you.</p>
+    <div class="form">
+      <label class="row"><span>Posts per scan</span><input type="number" id="cm-posts" min="1" max="50"></label>
+      <label class="row"><span>Deep scan per day</span><input type="number" id="deep-posts" min="0" max="30"></label>
+    </div>
+    <p class="cost">Instagram and Facebook: 1 paid Apify run per post. YouTube: free. Deep scan 0 = off.</p>
+    <div class="save-row"><button type="button" class="primary" id="cm-scan">Scan comments now</button></div>
+    <div class="result" id="cm-result" aria-live="polite"></div>
+  </section>
+  </div>
+
+  <div class="cardgrid" data-tab="listen">
+  <section class="panel" aria-labelledby="tg-h">
+    <div class="panel-head"><h2 id="tg-h">★ Targets</h2><span class="cost" id="tg-state"></span></div>
+    <p class="muted">Hashtags, profiles, sites or phrases to always catch. Shown first with a ★.</p>
+    <textarea id="tg-list" rows="6" spellcheck="false" class="mono" aria-label="Targets, one per line"
+      placeholder="#evindia&#10;instagram.com/someinfluencer&#10;yourstory.com&#10;battery swapping"></textarea>
+    <details class="help"><summary>How to write lines</summary>
+      <p><code>#tag</code> hashtag (also searched on Instagram, 1 paid run each) · <code>instagram.com/name</code> a profile · <code>site.com</code> a whole site · <code>…_*</code> matches by prefix · anything else is a phrase.</p>
+    </details>
+    <div class="save-row"><button type="button" class="primary" id="save-tg">Save</button></div>
+    <div class="result" id="tg-result" aria-live="polite"></div>
+  </section>
+
+  <section class="panel" aria-labelledby="sm-h">
+    <div class="panel-head"><h2 id="sm-h">Smart hashtags</h2><span class="cost" id="sm-state"></span></div>
+    <p class="muted">AI suggests extra hashtags where people mention you. Refreshed weekly.</p>
+    <div class="form">
+      <label class="check"><input type="checkbox" id="sm-on"> Use them in Instagram fetches</label>
+      <label class="row"><span>Max tags</span><input type="number" id="sm-limit" min="0" max="20"></label>
+    </div>
+    <textarea id="sm-list" rows="4" spellcheck="false" class="mono" aria-label="Smart hashtags, one per line, without #" placeholder="evindia&#10;batteryswapping"></textarea>
+    <div id="sm-why" class="field-help"></div>
+    <div class="save-row"><button type="button" id="sm-ask">Suggest with AI</button><button type="button" class="primary" id="sm-save">Save</button></div>
+    <div class="result" id="sm-result" aria-live="polite"></div>
+  </section>
+
+  <section class="panel" aria-labelledby="var-h">
+    <div class="panel-head"><h2 id="var-h">Other spellings</h2></div>
+    <p class="muted">Misspellings and Hindi forms of your names, matched like your brand terms.</p>
+    <textarea id="var-list" rows="4" spellcheck="false" class="mono" aria-label="Other spellings, one per line" placeholder="Aakash Gupta&#10;Zipp Electric&#10;आकाश गुप्ता"></textarea>
+    <div class="save-row"><button type="button" id="var-ask">Suggest with AI</button><button type="button" class="primary" id="var-save">Save</button></div>
+    <div class="result" id="var-result" aria-live="polite"></div>
+  </section>
+
+  <section class="panel" aria-labelledby="own-h">
+    <div class="panel-head"><h2 id="own-h">Your accounts</h2><span class="cost" id="own-state"></span></div>
+    <p class="muted">Every rider comment on your own posts is saved as feedback.</p>
+    <textarea id="own-list" rows="4" spellcheck="false" class="mono" aria-label="Your accounts, one per line"
+      placeholder="instagram.com/zypp_electric&#10;facebook.com/zyppelectric&#10;youtube.com/@zyppelectric"></textarea>
+    <div class="form"><label class="row"><span>Newest posts each</span><input type="number" id="own-posts" min="1" max="30"></label></div>
+    <details class="help"><summary>Supported links</summary>
+      <p>Instagram and Facebook pages (paid Apify runs), YouTube channels (free). "Nice 🔥"-type comments are dropped.</p>
+    </details>
+    <div class="save-row"><button type="button" id="own-scan">Read comments now</button><button type="button" class="primary" id="own-save">Save</button></div>
+    <div class="result" id="own-result" aria-live="polite"></div>
+  </section>
+
+  <section class="panel wide" aria-labelledby="ex-h">
+    <div class="panel-head"><h2 id="ex-h">Ignore these pages</h2><span class="cost" id="ex-state"></span></div>
+    <p class="muted">Your own pages, so you only see what others say. Saving also removes stored matches.</p>
+    <textarea id="ex-list" rows="5" spellcheck="false" class="mono" aria-label="Pages and domains to ignore, one per line"
+      placeholder="kaashseakash.com&#10;instagram.com/kaashseakash&#10;youtube.com/channel/UC…"></textarea>
+    <details class="help"><summary>How to write lines</summary>
+      <p><code>site.com</code> the whole site · <code>instagram.com/name</code> one profile · <code>…_*</code> by prefix (LinkedIn posts) · YouTube: use the <code>/channel/UC…</code> link.</p>
+    </details>
+    <div class="save-row"><button type="button" id="fill-ex">Add our known pages</button><button type="button" class="primary" id="save-ex">Save</button></div>
+    <div class="result" id="ex-result" aria-live="polite"></div>
+  </section>
+  </div>
+
+  <section class="panel" aria-labelledby="ai-h" data-tab="ai">
+    <div class="panel-head">
+      <h2 id="ai-h">AI sorting (OpenRouter free models, Gemini optional)</h2>
+      <span class="pill warn" id="ai-pill">Checking…</span>
+    </div>
+    <p class="muted">Describe your brand and list the buckets you want. The AI reads each mention, puts it in one bucket, scores the sentiment toward you and writes a one-line reason. New mentions are sorted automatically after every scheduled fetch.</p>
+
+    <div class="ai">
+      <div>
+        <label class="field-label" for="ai-context">About your brand</label>
+        <textarea id="ai-context" rows="6" maxlength="1000"
+          placeholder="Zypp Electric is an Indian EV rental and battery-swapping company. Akash Gupta is its co-founder and CEO and runs the Kaash Se Akash founder channels."></textarea>
+        <p class="field-help">Helps the AI tell your Akash Gupta apart from others with the same name.</p>
+      </div>
+      <div>
+        <span class="field-label" id="cats-label">Categories</span>
+        <div class="cats" id="cats" role="group" aria-labelledby="cats-label"></div>
+        <div class="actions" style="margin-top:10px">
+          <button type="button" id="add-cat">Add category</button>
+          <button type="button" id="example-cats">Fill example categories</button>
+        </div>
+        <div class="cat-fixed">Always added: <span class="pill none">Other</span> for brand mentions that fit nowhere, and <span class="pill none">Not about us</span> for look-alikes, which never reach your website.</div>
+      </div>
+    </div>
+
+    <div class="save-row">
+      <button type="button" class="primary" id="save-rules">Save rules</button>
+      <span class="cost" id="rules-state"></span>
+    </div>
+
+    <div class="divider"></div>
+    <div class="actions">
+      <span class="act"><button type="button" id="check-gemini">Test AI key</button><span class="cost" id="model-name"></span></span>
+      <span class="act"><button type="button" id="sort-new">Sort new mentions</button><span class="cost">up to 100 per click, 20 per request</span></span>
+      <span class="act"><button type="button" id="sort-all">Re-sort everything</button><span class="cost">after you change categories</span></span>
+    </div>
+    <div class="result" id="ai-result" aria-live="polite"></div>
+  </section>
+
+  <section class="panel" aria-labelledby="men-h" data-tab="feedback">
+    <div class="panel-head">
+      <h2 id="men-h">Rider feedback <span class="cost" id="men-count"></span></h2>
+      <span class="act">
+        <label class="sr-only" for="fetch-window">Fetch content from</label>
+        <select id="fetch-window" title="How old the fetched content may be, for this click only">
+          <option value="saved">Saved fetch settings</option>
+          <option value="1">Today</option>
+          <option value="7" selected>Last 7 days</option>
+          <option value="30">Last 30 days</option>
+          <option value="90">Last 3 months</option>
+          <option value="365">Last year</option>
+          <option value="any">Any time</option>
+        </select>
+        <button type="button" class="primary" id="fetch-all" title="Runs every source that has a key, reads comments, then sorts with AI. Blocked APIs in the Spending blocker are skipped.">Fetch all now</button>
+        <a class="btn" id="download" href="/api/admin/export.csv" download>Download CSV</a>
+        <button type="button" id="refresh">Refresh</button>
+      </span>
+    </div>
+    <p class="result" id="fetch-all-result" hidden></p>
+    <p class="muted" id="fb-summary"></p>
+    <div class="actions" style="margin-top:14px">
+      <span class="act"><label class="cost" for="list-show">Show</label>
+        <select id="list-show">
+          <option value="">Individual comments (feedback)</option>
+          <option value="posts">Posts</option>
+          <option value="all">Everything</option>
+        </select></span>
+      <span class="act"><label class="cost" for="list-sentiment">Sentiment</label>
+        <select id="list-sentiment">
+          <option value="">Any</option>
+          <option value="negative">Negative</option>
+          <option value="positive">Positive</option>
+          <option value="neutral">Neutral</option>
+        </select></span>
+      <span class="act"><label class="cost" for="list-intent">Intent</label><select id="list-intent"><option value="">Any intent</option></select></span>
+      <span class="filters" style="margin:0" role="group" aria-label="Date presets">
+        <button type="button" data-preset="1">Today</button>
+        <button type="button" data-preset="7">Last 7 days</button>
+        <button type="button" data-preset="30">Last 30 days</button>
+        <button type="button" data-preset="0">All time</button>
+      </span>
+      <button type="button" id="more-filters" aria-expanded="false" aria-controls="more-panel">More filters</button>
+    </div>
+    <div class="actions more-panel" id="more-panel" hidden>
+      <span class="act"><label class="cost" for="list-platform">Platform</label>
+        <select id="list-platform">
+          <option value="">All</option>
+          <option value="instagram">Instagram</option>
+          <option value="facebook">Facebook</option>
+          <option value="youtube">YouTube</option>
+          <option value="reddit">Reddit</option>
+          <option value="x">X</option>
+          <option value="linkedin">LinkedIn</option>
+        </select></span>
+      <span class="act"><label class="cost" for="list-sort">Sort</label>
+        <select id="list-sort">
+          <option value="">Newest posted first</option>
+          <option value="targets">★ Targets first, then newest posted</option>
+          <option value="found">Newest found first</option>
+        </select></span>
+      <span class="act"><label class="cost" for="list-from">From</label><input type="date" id="list-from"></span>
+      <span class="act"><label class="cost" for="list-to">To</label><input type="date" id="list-to"></span>
+      <button type="button" class="link" id="list-clear" style="color:var(--muted)">Clear dates</button>
+      <span class="cost">Filters the table and the download by publish date (found date when unknown).</span>
+    </div>
+    <div class="filters" id="filters" role="group" aria-label="Filter by category"></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th><span class="sr">Priority</span></th><th>Where</th><th>Feedback</th><th>Sentiment</th><th>Intent · topic</th><th>Rider</th><th>Posted</th></tr></thead>
+        <tbody id="mentions"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="feed-h" data-tab="feed">
+    <h2 id="feed-h">Website feed</h2>
+    <p class="muted">What the KaashSeAkash page reads from <code>/api/site-feed</code>. Mentions sorted as "Not about us" are left out. An empty list means the site shows its built-in fallback items there.</p>
+    <div class="feed" id="feed"></div>
+  </section>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const KEY_HELP = {
+  YOUTUBE_API_KEY: "https://console.cloud.google.com/apis/credentials",
+  SERPAPI_KEY: "https://serpapi.com/manage-api-key",
+  REDDIT_CLIENT_ID: "https://www.reddit.com/prefs/apps",
+  REDDIT_CLIENT_SECRET: "https://www.reddit.com/prefs/apps",
+  GEMINI_API_KEY: "https://aistudio.google.com/apikey",
+  OPENROUTER_API_KEY: "https://openrouter.ai/settings/keys",
+  META_ACCESS_TOKEN: "https://developers.facebook.com/tools/explorer/",
+  APIFY_API_TOKEN: "https://console.apify.com/settings/integrations",
+};
+const LABELS = { youtube: "YouTube", search: "Google search", reddit: "Reddit", meta: "Instagram & Facebook (free, Meta)", apify: "Instagram hashtags (Apify)", social: "Social search (Apify)", comments: "Comments" };
+const PLACEHOLDERS = {
+  GEMINI_MODEL: "e.g. gemini-3.8-flash",
+  OPENROUTER_MODELS: "optional: free models to try first, comma separated",
+  APIFY_ACTOR: "e.g. apify/instagram-hashtag-scraper",
+  APIFY_INPUT: '{"hashtags":["{tag}"],"resultsLimit":30}',
+};
+const DEFAULTS = { GEMINI_MODEL: () => "gemini-3.5-flash-lite", OPENROUTER_MODELS: () => "all free models, biggest first", APIFY_ACTOR: () => "apify/instagram-hashtag-scraper", APIFY_INPUT: () => "Instagram posts under each term's hashtag, 30 each" };
+
+const num = (n) => (n == null || Number.isNaN(n) ? "—" : Number(n).toLocaleString());
+const dur = (min) => (min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`);
+
+function usageCard(p) {
+  const c = p.counted;
+  const usedToday = p.unit === "tokens" ? c.today.tokens : p.unit === "quota units" || p.unit === "searches" ? c.today.units : c.today.requests;
+  const usedMonth = p.unit === "tokens" ? c.month.tokens : p.unit === "quota units" || p.unit === "searches" ? c.month.units : c.month.requests;
+  let left = "—", pct = null;
+  if (p.limit) { left = num(p.left); pct = c.today.units / p.limit; }
+  if (p.id === "search" && p.live) { left = num(p.live.left); pct = p.live.perMonth ? 1 - p.live.left / p.live.perMonth : null; }
+  if (p.id === "apify" && p.live?.limitUsd) { left = `$${(p.live.limitUsd - (p.live.usedUsd ?? 0)).toFixed(2)}`; pct = (p.live.usedUsd ?? 0) / p.live.limitUsd; }
+  if (p.id === "reddit" && c.last?.remaining != null) left = num(c.last.remaining);
+  const bar = pct == null ? "" : `<div class="meter" aria-hidden="true"><i class="${pct > .9 ? "bad" : pct > .7 ? "warn" : ""}" style="width:${Math.min(100, Math.round(pct * 100))}%"></i></div>`;
+
+  const rows = [];
+  if (p.model) rows.push(["Model", p.model]);
+  if (p.actor) rows.push(["Actor", p.actor]);
+  rows.push(["Requests", `${num(c.today.requests)} today · ${num(c.month.requests)} this month`]);
+  if (p.unit === "tokens") rows.push(["Tokens", `${num(c.today.tokens)} today · ${num(c.month.tokens)} this month`]);
+  if (p.limit) rows.push(["Daily limit", `${num(p.limit)} ${p.unit}`]);
+  if (p.period === "day" || p.id === "reddit") rows.push(["Next daily reset", p.id === "reddit" ? (c.last?.resetSeconds != null ? `window reset ${c.last.resetSeconds}s after last call` : "no calls yet") : `in ${dur(c.resetsInMinutes)}`]);
+  if (p.id === "reddit" && c.last?.at) rows.push(["Last seen", new Date(c.last.at).toLocaleString()]);
+  if (p.id === "search" && p.live) rows.push(["Plan", `${p.live.plan ?? "—"}, ${num(p.live.perMonth)} a month`], ["Used (account)", num(p.live.usedThisMonth)], ["Hourly limit", `${num(p.live.lastHour)} of ${num(p.live.perHour)} used`]);
+  if (p.id === "apify" && p.live) rows.push(["Spent (account)", p.live.usedUsd != null ? `$${Number(p.live.usedUsd).toFixed(2)}` : "—"], ["Monthly limit", p.live.limitUsd != null ? `$${Number(p.live.limitUsd).toFixed(2)}` : "—"], ["Cycle", p.live.cycleEnd ? `${new Date(p.live.cycleStart).toLocaleDateString()} – ${new Date(p.live.cycleEnd).toLocaleDateString()}` : "—"]);
+  rows.push(["Resets", p.resets]);
+
+  return `<article class="ucard">
+    <div class="source-top"><h3>${esc(p.name)}</h3>
+      <span class="pill ${p.liveError ? "warn" : p.keySet ? "ok" : "none"}">${p.liveError ? "Live check failed" : !p.keySet ? "No key" : p.live ? "Live" : "Counted"}</span></div>
+    <div class="stats">
+      <div class="stat"><b>${num(usedToday)}</b><span>${esc(p.unit)} today</span></div>
+      <div class="stat"><b>${num(usedMonth)}</b><span>this month</span></div>
+      <div class="stat"><b>${esc(left)}</b><span>left${p.id === "reddit" ? " this window" : p.period === "day" ? " today" : ""}</span></div>
+    </div>
+    ${bar}
+    <dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+    ${p.liveError ? `<p class="result err">${esc(p.liveError)}</p>` : ""}
+    <p class="notes">${esc(p.notes)}</p>
+  </article>`;
+}
+
+const LIMIT_NAMES = { youtube: "YouTube", search: "SerpAPI (Google search)", reddit: "Reddit", gemini: "Gemini", openrouter: "OpenRouter", meta: "Meta (free)", apify: "Apify" };
+
+const overCap = (l) => (l.daily != null && l.usedToday >= l.daily) || (l.monthly != null && l.usedMonth >= l.monthly);
+const overridden = (l) => l.overrideUntil && new Date(l.overrideUntil) > new Date();
+// blocked right now: paused by hand, or over a cap with no manual unblock in force
+const isBlocked = (l) => l.paused || (l.enabled && overCap(l) && !overridden(l));
+
+function limitStatus(l) {
+  if (l.paused) return `<span class="pill negative">Blocked by you</span>`;
+  if (overridden(l) && l.enabled && overCap(l)) {
+    return `<span class="pill warn">Unblocked until ${new Date(l.overrideUntil).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>`;
+  }
+  if (!l.enabled) return `<span class="pill none">Caps off</span>`;
+  const hit = (l.daily != null && l.usedToday >= l.daily) || (l.monthly != null && l.usedMonth >= l.monthly);
+  const near = (l.daily != null && l.usedToday >= l.daily * 0.8) || (l.monthly != null && l.usedMonth >= l.monthly * 0.8);
+  return hit ? `<span class="pill negative">Blocked</span>` : near ? `<span class="pill warn">Near cap</span>` : `<span class="pill ok">OK</span>`;
+}
+
+async function loadLimits() {
+  try {
+    const list = await api("/api/admin/limits");
+    const blocked = list.filter(isBlocked);
+    $("lim-state").textContent = blocked.length ? `${blocked.length} blocked: ${blocked.map((l) => LIMIT_NAMES[l.provider]).join(", ")}` : "All within limits";
+    $("lim-rows").innerHTML = list.map((l) => `<tr data-limit="${esc(l.provider)}">
+      <td><b>${esc(LIMIT_NAMES[l.provider] ?? l.provider)}</b><small>${esc(l.unit)}</small></td>
+      <td><input type="checkbox" data-k="enabled" aria-label="Limit ${esc(l.provider)} on" ${l.enabled ? "checked" : ""}></td>
+      <td><input type="number" min="0" data-k="daily" aria-label="${esc(l.provider)} daily cap" value="${l.daily ?? ""}" placeholder="no cap"></td>
+      <td><input type="number" min="0" data-k="monthly" aria-label="${esc(l.provider)} monthly cap" value="${l.monthly ?? ""}" placeholder="no cap"></td>
+      <td>${l.provider === "apify" ? `<input type="number" min="0" step="0.5" data-k="usdMonthly" aria-label="Apify dollars per month cap" value="${l.usdMonthly ?? ""}" placeholder="no cap">` : `<span class="cost">—</span>`}</td>
+      <td class="when">${num(l.usedToday)}${l.daily ? ` / ${num(l.daily)}` : ""}</td>
+      <td class="when">${num(l.usedMonth)}${l.monthly ? ` / ${num(l.monthly)}` : ""}</td>
+      <td>${limitStatus(l)}</td>
+      <td>${isBlocked(l)
+        ? `<button type="button" class="primary" data-toggle="unblock" data-provider="${esc(l.provider)}">Unblock</button>`
+        : `<button type="button" data-toggle="block" data-provider="${esc(l.provider)}">Block</button>`}</td></tr>`).join("");
+  } catch (e) { $("lim-rows").innerHTML = `<tr><td colspan="8" class="empty">${esc(e.message)}</td></tr>`; }
+}
+
+async function saveLimits(e) {
+  await busy(e.target, async () => {
+  const out = $("lim-result");
+  const limits = [...document.querySelectorAll("[data-limit]")].map((row) => {
+    const get = (k) => row.querySelector(`[data-k="${k}"]`);
+    return {
+      provider: row.dataset.limit,
+      enabled: get("enabled").checked,
+      daily: get("daily").value,
+      monthly: get("monthly").value,
+      usdMonthly: get("usdMonthly")?.value ?? null,
+    };
+  });
+  try {
+    await api("/api/admin/limits", { limits });
+    out.className = "result";
+    out.innerHTML = `<span class="sum">Limits saved.</span> They apply from the next call, including the scheduled worker.`;
+    await loadLimits();
+  } catch (err) { out.className = "result err"; out.textContent = err.message; }
+  });
+}
+
+async function loadUsage() {
+  loadLimits();
+  try {
+    const r = await api("/api/admin/usage");
+    $("usage").innerHTML = r.providers.map(usageCard).join("");
+    $("use-at").textContent = `Checked ${new Date(r.at).toLocaleTimeString()}`;
+  } catch (e) { $("usage").innerHTML = `<p class="result err">${esc(e.message)}</p>`; }
+}
+const EXAMPLES = [
+  ["Press & media", "News articles, interviews and features about the company or the founder."],
+  ["Customer feedback", "Riders or customers praising or complaining about the service."],
+  ["Investors & funding", "Funding rounds, investor commentary, valuation and financial news."],
+  ["Hiring & careers", "Job posts, hiring news and employee stories."],
+  ["Events & speaking", "Talks, panels, podcasts and events featuring the founder."],
+  ["Partnerships", "Collaborations, brand deals and partner announcements."],
+];
+
+let state = { keys: [], sources: [], entity: null, rules: null, gemini: { ready: false } };
+let rulesDirty = false;
+let exDirty = false;
+const OWN_PAGES = [
+  "kaashseakash.com",
+  "instagram.com/kaashseakash",
+  "youtube.com/channel/UCIn_XzWVxOsQAyx5rNaLWbg",
+  "linkedin.com/in/akashg",
+  "linkedin.com/posts/akashg_*",
+  "open.spotify.com/show/5Idzwwlae2VMVlGiHJoGIh",
+];
+let filter = "";
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const safeUrl = (u) => (/^https?:\/\//i.test(u || "") ? u : "#");
+const when = (d) => (d ? new Date(d).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "");
+
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => t.classList.remove("show"), 3000);
+}
+
+async function api(path, body) {
+  const res = await fetch(path, body === undefined ? {} : {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  return data;
+}
+
+async function busy(btn, work) {
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Running…";
+  try { return await work(); } finally { btn.disabled = false; btn.textContent = label; }
+}
+
+function costText(source, termCount) {
+  if (source === "youtube") return { test: "100 of 10,000 daily units", run: `${termCount * 100} units` };
+  if (source === "search") return { test: "1 of 100 monthly searches", run: `${termCount} searches` };
+  if (source === "meta") return { test: "free, a few Graph API calls", run: "free" };
+  if (source === "apify") return { test: "1 actor run, billed in USD", run: `${termCount} actor runs` };
+  if (source === "social") return { test: "1 actor run, billed in USD", run: "1 actor run for all terms and spellings" };
+  return { test: "free", run: "free" };
+}
+
+/* ---------- status, keys, sources ---------- */
+function renderStatus(s) {
+  const secrets = s.keys.filter((k) => k.secret);
+  const set = secrets.filter((k) => k.set).length;
+  $("chips").innerHTML = [
+    [s.db ? "ok" : "bad", s.db ? "Database connected" : "Database down, run pnpm db:up"],
+    [s.redis ? "ok" : "bad", s.redis ? "Redis connected" : "Redis down, run pnpm db:up"],
+    [set === secrets.length ? "ok" : "warn", `${set} of ${secrets.length} keys set`],
+    [s.gemini.ready ? "ok" : "warn", s.gemini.ready ? "AI sorting on" : "AI sorting off"],
+  ].map(([cls, label]) => `<span class="chip ${cls}"><span class="dot"></span>${esc(label)}</span>`).join("");
+
+  $("keys").innerHTML = s.keys.map((k) => {
+    const help = KEY_HELP[k.name];
+    const state = k.set ? `<b>Set</b> ${esc(k.hint)}` : DEFAULTS[k.name] ? `Default ${esc(DEFAULTS[k.name]())}` : "Not set";
+    return `<div class="key">
+      <div class="key-top">
+        <label class="key-name" for="k-${k.name}">${esc(k.name)}</label>
+        <span class="key-state">${state}
+          ${k.set && k.name !== "REDDIT_USER_AGENT" ? `<button type="button" class="link" data-clear="${k.name}">Remove</button>` : ""}
+          ${help ? `<a href="${help}" target="_blank" rel="noopener">Get key</a>` : ""}</span>
+      </div>
+      <div class="key-row"><input id="k-${k.name}" name="${k.name}" type="${k.secret ? "password" : "text"}"
+        placeholder="${esc(PLACEHOLDERS[k.name] ?? (k.set ? "Paste a new value to replace" : "Paste value"))}" spellcheck="false"></div>
+    </div>`;
+  }).join("");
+
+  const terms = s.entity?.terms ?? [];
+  if (s.entity && document.activeElement !== $("qf-terms")) $("qf-terms").value = s.entity.terms.join(", ");
+  $("terms").innerHTML = s.entity
+    ? `Searching for ${terms.map((t) => `<code>${esc(t)}</code>`).join(" ")}`
+    : "No brand found. Run <code>pnpm seed</code>.";
+
+  const prev = {};
+  document.querySelectorAll("[data-term]").forEach((i) => (prev[i.dataset.term] = i.value));
+  $("sources").innerHTML = s.sources.map((src) => {
+    const cost = costText(src.name, terms.length);
+    const off = src.ready ? "" : "disabled";
+    const label = LABELS[src.name] ?? src.name;
+    return `<div class="source">
+      <div class="source-top"><span class="source-name">${esc(label)}</span>
+        <span class="pill ${src.ready ? "ok" : "warn"}">${src.ready ? "Ready" : "Needs key"}</span></div>
+      <p class="cost">${cost.run} per fetch</p>
+      <button type="button" class="primary" data-run="${src.name}" ${off || (terms.length ? "" : "disabled")}>Fetch now</button>
+      <details class="help"><summary>Try a search</summary>
+        <div class="key-row"><input type="text" aria-label="Test term for ${esc(label)}" data-term="${src.name}"
+          value="${esc(prev[src.name] ?? "Zypp Electric")}"><button type="button" data-test="${src.name}" ${off}>Search</button></div>
+        <p class="cost">${cost.test}, saves nothing</p>
+      </details>
+      <div class="result" id="r-${src.name}" aria-live="polite"></div>
+    </div>`;
+  }).join("");
+
+  renderAi(s);
+  if (!exDirty) $("ex-list").value = (s.excludes ?? []).join("\n");
+  if (!document.querySelector("#tg-list:focus")) $("tg-list").value = (s.targets ?? []).join("\n");
+  $("tg-state").textContent = s.targets?.length ? `${s.targets.length} targets saved` : "No targets yet";
+  $("fs-from").value = s.fetch?.from ?? "";
+  $("fs-to").value = s.fetch?.to ?? "";
+  $("fs-dup").checked = s.fetch?.skipDupUrls ?? true;
+  $("fs-days").value = s.fetch?.days ? String(s.fetch.days) : "";
+  syncFsDates();
+  $("fs-state").textContent = s.fetch?.days
+    ? (s.fetch.days === 1 ? "Fetching today's posts only" : `Fetching the last ${s.fetch.days} days`)
+    : s.fetch?.from || s.fetch?.to ? `Fetching ${s.fetch.from || "anything"} to ${s.fetch.to || "today"}` : "No date limit";
+  renderSmart(s.smart);
+  $("cm-posts").value = s.commentPosts ?? 10;
+  if (!document.querySelector("#own-list:focus")) $("own-list").value = (s.ownProfiles ?? []).join("\n");
+  $("own-posts").value = s.ownPosts ?? 5;
+  $("own-state").textContent = s.ownProfiles?.length ? `${s.ownProfiles.length} accounts` : "No accounts yet";
+  $("deep-posts").value = s.deepPosts ?? 5;
+  if (!document.querySelector("#var-list:focus")) $("var-list").value = (s.entity?.variants ?? []).join("\n");
+  $("cm-state").textContent = `${s.entity?.variants?.length ?? 0} spellings`;
+  $("var-ask").disabled = !s.gemini.ready;
+  setExDirty(exDirty);
+}
+
+function setExDirty(on) {
+  exDirty = on;
+  const n = state.excludes?.length ?? 0;
+  $("ex-state").innerHTML = on ? `<span class="dirty">Unsaved changes</span>` : n ? `${n} pages excluded` : "Nothing excluded yet";
+}
+
+/* ---------- AI sorting rules ---------- */
+function catRow(name = "", description = "") {
+  return `<div class="cat-row">
+    <input type="text" class="cat-name" maxlength="40" placeholder="Name, e.g. Press & media" aria-label="Category name" value="${esc(name)}">
+    <input type="text" class="cat-desc" maxlength="300" placeholder="What belongs in this bucket" aria-label="What belongs in this category" value="${esc(description)}">
+    <button type="button" class="link" data-del-cat>Remove</button>
+  </div>`;
+}
+
+function readRules() {
+  return {
+    context: $("ai-context").value,
+    categories: [...document.querySelectorAll(".cat-row")].map((r) => ({
+      name: r.querySelector(".cat-name").value,
+      description: r.querySelector(".cat-desc").value,
+    })),
+  };
+}
+
+function setDirty(on) {
+  rulesDirty = on;
+  const saved = state.rules?.categories?.length ?? 0;
+  $("rules-state").innerHTML = on
+    ? `<span class="dirty">Unsaved changes</span>`
+    : saved ? `${saved} categories saved` : "No categories saved yet (optional: sentiment and intent work without them).";
+  syncAiButtons();
+}
+
+function syncAiButtons() {
+  const ready = state.gemini.ready && !rulesDirty; // categories are optional; intent and sentiment work without them
+  $("check-gemini").disabled = !state.gemini.ready;
+  $("sort-new").disabled = !ready;
+  $("sort-all").disabled = !ready;
+}
+
+function renderAi(s) {
+  $("ai-pill").className = `pill ${s.gemini.ready ? "ok" : "warn"}`;
+  $("ai-pill").textContent = s.gemini.ready ? "Ready" : "Needs OpenRouter or Gemini key";
+  $("model-name").textContent = `model ${s.gemini.model}`;
+  if (!rulesDirty) {
+    const rules = s.rules ?? { context: "", categories: [] };
+    $("ai-context").value = rules.context ?? "";
+    const cats = rules.categories?.length ? rules.categories : [{ name: "", description: "" }];
+    $("cats").innerHTML = cats.map((c) => catRow(c.name, c.description)).join("");
+  }
+  setDirty(rulesDirty);
+}
+
+/* ---------- mentions and feed ---------- */
+function renderMentions(data) {
+  $("men-count").textContent = `${data.total} stored, ${data.shown} shown, ${data.unsorted} not sorted yet`;
+  const v = data.view; // counts under the current Show/sentiment/intent/platform/date filters
+  const chips = [["", `All (${v.all})`]]
+    .concat(v.priority ? [["__priority", `★ Targets (${v.priority})`]] : [])
+    .concat(data.counts.map((c) => [c.category, `${c.category} (${c.count})`]))
+    .concat(v.unsorted ? [["__unsorted", `Not sorted (${v.unsorted})`]] : []);
+  if (!chips.some(([v]) => v === filter)) filter = "";
+  $("filters").innerHTML = chips.map(([value, label]) =>
+    `<button type="button" data-filter="${esc(value)}" aria-pressed="${value === filter}">${esc(label)}</button>`).join("");
+
+  // feedback summary: sentiment split of the sorted comments, and a picker for each intent
+  const feel = Object.fromEntries((data.sentiments || []).map((s) => [s.value, s.count]));
+  $("fb-summary").innerHTML = data.comments
+    ? `${data.comments} individual comments · <span class="pill positive">${feel.positive ?? 0} positive</span> <span class="pill negative">${feel.negative ?? 0} negative</span> <span class="pill neutral">${feel.neutral ?? 0} neutral</span>`
+      + ((data.sentiments || []).length ? "" : " · click Sort in AI sorting to label them")
+    : "No comments yet. They arrive from the daily comment scan.";
+  const pickedIntent = $("list-intent").value;
+  $("list-intent").innerHTML = `<option value="">Any intent</option>` + (state.intents || []).map((i) => {
+    const n = (data.intents || []).find((x) => x.value === i)?.count;
+    return `<option value="${esc(i)}" ${i === pickedIntent ? "selected" : ""}>${esc(i)}${n ? ` (${n})` : ""}</option>`;
+  }).join("");
+
+  $("mentions").innerHTML = data.items.length
+    ? data.items.map((m) => {
+        const platform = platformOf(m.url);
+        const sorted = Boolean(m.classifiedAt);
+        return `<tr>
+        <td>${m.priority ? `<span class="star" title="Matches a target">★</span>` : ""}</td>
+        <td>${esc(platform)}<small>${m.kind === "comment" ? "comment" : "post"}</small></td>
+        <td class="fb-text">${m.kind === "comment" ? `<q>${esc(m.title || "")}</q>` : esc(m.title || m.url)}
+          <small>${esc(m.author ? `by ${m.author}` : "")}${sorted && m.reason ? ` · <b>${esc(m.reason)}</b>` : ""}</small>
+          <small><a href="${esc(safeUrl(m.url))}" target="_blank" rel="noopener">${m.kind === "comment" ? "Open the post with this comment" : "Open"}</a>${m.parentUrl && m.parentUrl !== m.url ? ` · <a href="${esc(safeUrl(m.parentUrl))}" target="_blank" rel="noopener">post</a>` : ""}</small></td>
+        <td>${sorted && m.sentiment ? `<span class="pill ${esc(m.sentiment)}">${esc(m.sentiment)}</span>` : `<span class="cost">Not sorted</span>`}</td>
+        <td>${sorted ? `${esc(m.intent || "")}<small>${esc(m.topic || "")}</small>` : ""}</td>
+        <td>${m.isRider === true ? "Rider" : m.isRider === false ? `<span class="cost">No</span>` : ""}</td>
+        <td class="when">${esc(when(m.publishedAt || m.discoveredAt))}</td></tr>`;
+      }).join("")
+    : `<tr><td colspan="7" class="empty">${data.total ? "Nothing matches these filters." : 'No mentions yet. Click Fetch all now.'}</td></tr>`;
+}
+
+const HOSTS = { instagram: "instagram.com", facebook: "facebook.com", youtube: "youtu", reddit: "reddit.com", x: "x.com", linkedin: "linkedin.com", threads: "threads.net" };
+const platformOf = (url) => (Object.entries(HOSTS).find(([, h]) => (url || "").includes(h)) || ["web"])[0];
+
+function listQuery() {
+  const p = new URLSearchParams();
+  if (filter) p.set("category", filter);
+  if ($("list-from").value) p.set("from", $("list-from").value);
+  if ($("list-to").value) p.set("to", $("list-to").value);
+  if ($("list-sort").value) p.set("sort", $("list-sort").value);
+  if ($("list-show").value) p.set("show", $("list-show").value);
+  for (const [id, key] of [["list-sentiment", "sentiment"], ["list-intent", "intent"], ["list-platform", "platform"]]) {
+    if ($(id).value) p.set(key, $(id).value);
+  }
+  const preset = presetOf();
+  document.querySelectorAll("[data-preset]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.preset === preset)));
+  const s = p.toString();
+  $("download").href = `/api/admin/export.csv${s ? `?${s}` : ""}`;
+  return s ? `?${s}` : "";
+}
+
+function renderFeed(feed) {
+  const lists = [
+    ["YouTube", feed.youtube?.videos ?? [], "title"],
+    ["Instagram", feed.instagram?.posts ?? [], "caption"],
+    ["LinkedIn", feed.linkedin?.posts ?? [], "title"],
+  ];
+  $("feed").innerHTML = lists.map(([name, items, field]) => `<div><h3>${name} (${items.length})</h3>${
+    items.length
+      ? `<ul>${items.map((i) => `<li><a href="${esc(safeUrl(i.url))}" target="_blank" rel="noopener">${esc(i[field] || i.url)}</a></li>`).join("")}</ul>`
+      : `<p class="muted">Empty, so the site shows its fallback list.</p>`
+  }</div>`).join("");
+}
+
+async function load() {
+  try {
+    state = await api("/api/admin/status");
+    renderStatus(state);
+  } catch (e) {
+    $("chips").innerHTML = `<span class="chip bad"><span class="dot"></span>${esc(e.message)}</span>`;
+  }
+  await loadData();
+}
+
+async function loadData() {
+  loadUsage();
+  try { renderMentions(await api(`/api/admin/mentions${listQuery()}`)); }
+  catch (e) { $("mentions").innerHTML = `<tr><td colspan="7" class="empty">Could not load mentions: ${esc(e.message)}</td></tr>`; }
+  try { renderFeed(await api("/api/site-feed")); }
+  catch (e) { $("feed").innerHTML = `<p class="muted">Could not load the feed: ${esc(e.message)}</p>`; }
+}
+
+/* ---------- events ---------- */
+$("keys-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const body = {};
+  new FormData(e.target).forEach((v, k) => { if (String(v).trim()) body[k] = String(v); });
+  if (!Object.keys(body).length) return toast("Nothing to save. Paste a key first.");
+  try {
+    const r = await api("/api/admin/keys", body);
+    toast(`Saved ${r.saved.join(", ")}`);
+    await load();
+  } catch (err) { toast(err.message); }
+});
+
+$("save-fs").addEventListener("click", (e) => busy(e.target, async () => {
+  const out = $("fs-result");
+  try {
+    const days = $("fs-days").value ? Number($("fs-days").value) : null;
+    await api("/api/admin/fetch-settings", { from: $("fs-from").value, to: $("fs-to").value, skipDupUrls: $("fs-dup").checked, days });
+    out.className = "result";
+    out.innerHTML = `<span class="sum">Saved.</span> Used from the next fetch.`;
+    await load();
+  } catch (err) { out.className = "result err"; out.textContent = err.message; }
+}));
+$("save-tg").addEventListener("click", (e) => busy(e.target, async () => {
+  const out = $("tg-result");
+  try {
+    const r = await api("/api/admin/targets", { targets: $("tg-list").value.split("\n") });
+    out.className = "result";
+    out.innerHTML = `<span class="sum">Saved ${r.targets.length} targets.</span> ${r.prioritized} stored mentions now match and are marked ★.`;
+    await load();
+  } catch (err) { out.className = "result err"; out.textContent = err.message; }
+}));
+for (const id of ["list-from", "list-to", "list-sort"]) $(id).addEventListener("change", loadData);
+
+// date presets fill the From/To boxes; days counted back from today, inclusive
+const isoDay = (d) => d.toISOString().slice(0, 10);
+function presetOf() {
+  const from = $("list-from").value, to = $("list-to").value;
+  if (!from && !to) return "0";
+  if (to) return "";
+  for (const n of [1, 7, 30]) if (from === isoDay(new Date(Date.now() - (n - 1) * 864e5))) return String(n);
+  return "";
+}
+document.querySelectorAll("[data-preset]").forEach((b) => b.addEventListener("click", () => {
+  const n = Number(b.dataset.preset);
+  $("list-from").value = n ? isoDay(new Date(Date.now() - (n - 1) * 864e5)) : "";
+  $("list-to").value = "";
+  loadData();
+}));
+
+// fixed dates only apply when no rolling window is picked
+function syncFsDates() {
+  const rolling = Boolean($("fs-days").value);
+  $("fs-from").disabled = rolling;
+  $("fs-to").disabled = rolling;
+}
+$("fs-days").addEventListener("change", syncFsDates);
+
+function renderSmart(sm) {
+  if (!sm) return;
+  $("sm-on").checked = sm.on;
+  $("sm-limit").value = sm.limit;
+  if (!document.querySelector("#sm-list:focus")) $("sm-list").value = (sm.tags ?? []).join("\n");
+  $("sm-state").textContent = !sm.on ? "Off" : sm.tags.length
+    ? `${sm.tags.length} tags, picked ${sm.at ? new Date(sm.at).toLocaleDateString() : "manually"}` : "No tags yet";
+  const ready = state.gemini?.ready;
+  $("sm-ask").disabled = !ready;
+  if (!ready) $("sm-ask").title = "Add an OpenRouter or Gemini key first";
+}
+$("sm-ask").addEventListener("click", (e) => busy(e.target, async () => {
+  const out = $("sm-result");
+  try {
+    const r = await api("/api/admin/smart-tags/suggest", {});
+    $("sm-list").value = r.tags.map((t) => t.tag).join("\n");
+    $("sm-why").innerHTML = (r.tags.length
+      ? `<ol style="margin:0;padding-left:18px">${r.tags.map((t) => `<li><code>#${esc(t.tag)}</code> ${esc(t.reason)}</li>`).join("")}</ol>`
+      : "The AI found no new tags worth scraping.")
+      + (r.seen.length ? `<p style="margin:10px 0 4px">Seen next to your brand so far:</p><div class="tagchips">${r.seen.map((s) => `<span>#${esc(s.tag)} ${s.count}</span>`).join("")}</div>` : "");
+    out.className = "result";
+    out.innerHTML = `<span class="sum">The AI picked ${r.tags.length} tags and saved them.</span> The next Instagram fetch scrapes them. Edit the list and Save if you disagree.`;
+    await load();
+  } catch (err) { out.className = "result err"; out.textContent = err.message; }
+}));
+$("cm-scan").addEventListener("click", (e) => busy(e.target, async () => {
+  const out = $("cm-result");
+  try {
+    const r = await api("/api/admin/comments/scan", { posts: Number($("cm-posts").value) });
+    out.className = r.errors.length ? "result err" : "result";
+    out.innerHTML = `<span class="sum">Read ${r.posts} posts, ${r.comments} comments, saved ${r.matched} that mention you.</span>`
+      + (r.posts ? "" : " No new Instagram, Facebook or YouTube posts to scan yet.")
+      + (r.errors.length ? ` Problems: ${r.errors.map(esc).join("; ")}` : "");
+    await loadData();
+  } catch (err) { out.className = "result err"; out.textContent = err.message; }
+}));
+$("deep-posts").addEventListener("change", async () => {
+  try { const r = await api("/api/admin/deep-posts", { posts: Number($("deep-posts").value) }); toast(r.deepPosts ? `Deep scan: ${r.deepPosts} posts a day` : "Deep scan off"); }
+  catch (err) { toast(err.message); }
+});
+$("own-save").addEventListener("click", (e) => busy(e.target, async () => {
+  const out = $("own-result");
+  try {
+    const r = await api("/api/admin/own-profiles", { profiles: $("own-list").value.split("\n"), posts: Number($("own-posts").value) });
+    out.className = "result";
+    out.innerHTML = `<span class="sum">Saved ${r.ownProfiles.length} accounts.</span> The daily comment scan reads their newest ${r.ownPosts} posts each.`;
+    await load();
+  } catch (err) { out.className = "result err"; out.textContent = err.message; }
+}));
+$("own-scan").addEventListener("click", (e) => busy(e.target, async () => {
+  const out = $("own-result");
+  try {
+    const r = await api("/api/admin/own-profiles/scan", {});
+    out.className = r.errors.length ? "result err" : "result";
+    out.innerHTML = `<span class="sum">Read ${r.posts} posts, ${r.comments} comments, saved ${r.matched} as feedback.</span>`
+      + (r.errors.length ? ` Problems: ${r.errors.map(esc).join("; ")}` : "");
+    await loadData();
+  } catch (err) { out.className = "result err"; out.textContent = err.message; }
+}));
+for (const id of ["list-show", "list-sentiment", "list-intent", "list-platform"]) $(id).addEventListener("change", loadData);
+
+$("var-ask").addEventListener("click", (e) => busy(e.target, async () => {
+  const out = $("var-result");
+  try {
+    const r = await api("/api/admin/variants/suggest", {});
+    $("var-list").value = r.variants.join("\n");
+    out.className = "result";
+    out.innerHTML = `<span class="sum">The AI suggested ${r.variants.length} spellings and saved them.</span> Remove any that could mean something else, then Save.`;
+    await load();
+  } catch (err) { out.className = "result err"; out.textContent = err.message; }
+}));
+$("var-save").addEventListener("click", (e) => busy(e.target, async () => {
+  const out = $("var-result");
+  try {
+    const r = await api("/api/admin/variants", { variants: $("var-list").value.split("\n") });
+    out.className = "result";
+    out.innerHTML = `<span class="sum">Saved ${r.variants.length} spellings.</span> The next fetches match them.`;
+    await load();
+  } catch (err) { out.className = "result err"; out.textContent = err.message; }
+}));
+$("sm-save").addEventListener("click", (e) => busy(e.target, async () => {
+  const out = $("sm-result");
+  try {
+    const r = await api("/api/admin/smart-tags", {
+      tags: $("sm-list").value.split("\n"), limit: Number($("sm-limit").value), on: $("sm-on").checked,
+    });
+    out.className = "result";
+    out.innerHTML = `<span class="sum">Saved ${r.smartTags.length} smart tags${r.smartOn ? "" : " (smart fetch is off)"}.</span>`;
+    await load();
+  } catch (err) { out.className = "result err"; out.textContent = err.message; }
+}));
+$("list-clear").addEventListener("click", () => { $("list-from").value = ""; $("list-to").value = ""; loadData(); });
+
+$("ex-list").addEventListener("input", () => setExDirty(true));
+$("fill-ex").addEventListener("click", () => {
+  const have = $("ex-list").value.split("\n").map((l) => l.trim()).filter(Boolean);
+  $("ex-list").value = [...new Set([...have, ...OWN_PAGES])].join("\n");
+  setExDirty(true);
+  toast("Added the pages from your website. Check them, then Save exclusions.");
+});
+$("save-ex").addEventListener("click", (e) => busy(e.target, async () => {
+  const out = $("ex-result");
+  try {
+    const r = await api("/api/admin/exclusions", { excludes: $("ex-list").value.split("\n") });
+    state.excludes = r.excludes;
+    exDirty = false;
+    $("ex-list").value = r.excludes.join("\n");
+    setExDirty(false);
+    out.className = "result";
+    out.innerHTML = `<span class="sum">Saved ${r.excludes.length} exclusions.</span> ` +
+      (r.removed ? `Removed ${r.removed} stored mentions from your own pages.` : "No stored mentions matched.");
+    await loadData();
+  } catch (err) { out.className = "result err"; out.textContent = err.message; }
+}));
+
+$("ai-context").addEventListener("input", () => setDirty(true));
+$("cats").addEventListener("input", () => setDirty(true));
+$("add-cat").addEventListener("click", () => {
+  $("cats").insertAdjacentHTML("beforeend", catRow());
+  setDirty(true);
+  [...document.querySelectorAll(".cat-name")].pop().focus();
+});
+$("example-cats").addEventListener("click", () => {
+  const filled = readRules().categories.filter((c) => c.name.trim());
+  const have = new Set(filled.map((c) => c.name.trim().toLowerCase()));
+  const rows = filled.concat(EXAMPLES.filter(([n]) => !have.has(n.toLowerCase())).map(([name, description]) => ({ name, description })));
+  $("cats").innerHTML = rows.map((c) => catRow(c.name, c.description)).join("");
+  if (!$("ai-context").value.trim()) $("ai-context").value = $("ai-context").placeholder;
+  setDirty(true);
+  toast("Example categories filled in. Edit them, then Save rules.");
+});
+
+$("save-rules").addEventListener("click", (e) => busy(e.target, async () => {
+  try {
+    const saved = await api("/api/admin/rules", readRules());
+    state.rules = saved;
+    rulesDirty = false;
+    renderAi(state);
+    toast(`Saved ${saved.categories.length} categories`);
+  } catch (err) { toast(err.message); }
+}));
+
+$("check-gemini").addEventListener("click", (e) => busy(e.target, async () => {
+  const out = $("ai-result");
+  try {
+    const r = await api("/api/admin/gemini/check", {});
+    out.className = "result";
+    out.innerHTML = `<span class="sum">Key works.</span> Using ${esc(r.name)} (<code>${esc(r.model)}</code>). No tokens used.`;
+  } catch (err) { out.className = "result err"; out.textContent = err.message; }
+}));
+
+async function sortMentions(btn, redo) {
+  const out = $("ai-result");
+  await busy(btn, async () => {
+    try {
+      const r = await api("/api/admin/classify", { redo });
+      out.className = r.error ? "result err" : "result";
+      out.innerHTML = `<span class="sum">Sorted ${r.classified} in ${(r.ms / 1000).toFixed(1)} s.</span> ` +
+        (r.left ? `${r.left} still waiting, click "Sort new mentions" again. ` : "Everything is sorted. ") +
+        (r.error ? `Stopped early: ${esc(r.error)}` : "");
+      await loadData();
+    } catch (err) { out.className = "result err"; out.textContent = err.message; }
+  });
+}
+$("sort-new").addEventListener("click", (e) => sortMentions(e.target, false));
+$("sort-all").addEventListener("click", (e) => {
+  const btn = e.target;
+  if (btn.dataset.confirm !== "1") {
+    btn.dataset.confirm = "1";
+    btn.textContent = "Click again to re-sort all";
+    setTimeout(() => { btn.dataset.confirm = ""; btn.textContent = "Re-sort everything"; }, 4000);
+    return;
+  }
+  btn.dataset.confirm = "";
+  btn.textContent = "Re-sort everything";
+  sortMentions(btn, true);
+});
+
+document.addEventListener("click", async (e) => {
+  const del = e.target.closest("[data-del-cat]");
+  if (del) {
+    del.closest(".cat-row").remove();
+    if (!document.querySelector(".cat-row")) $("cats").innerHTML = catRow();
+    setDirty(true);
+    return;
+  }
+
+  const chip = e.target.closest("[data-filter]");
+  if (chip) {
+    filter = chip.dataset.filter;
+    await loadData();
+    return;
+  }
+
+  const clear = e.target.closest("[data-clear]");
+  if (clear) {
+    const name = clear.dataset.clear;
+    if (clear.dataset.confirm !== "1") {
+      clear.dataset.confirm = "1";
+      clear.textContent = "Click again to remove";
+      return;
+    }
+    try { await api("/api/admin/keys", { [name]: "" }); toast(`Removed ${name}`); await load(); }
+    catch (err) { toast(err.message); }
+    return;
+  }
+
+  const test = e.target.closest("[data-test]");
+  const run = e.target.closest("[data-run]");
+  const btn = test || run;
+  if (!btn) return;
+  const source = btn.dataset.test || btn.dataset.run;
+  const out = $(`r-${source}`);
+  out.className = "result";
+  out.textContent = "";
+  await busy(btn, async () => {
+    try {
+      if (test) {
+        const term = document.querySelector(`[data-term="${source}"]`).value;
+        const r = await api(`/api/admin/test/${source}`, { term });
+        out.innerHTML = `<span class="sum">${r.count} results for "${esc(r.term)}" in ${(r.ms / 1000).toFixed(1)} s.</span> Nothing saved.` +
+          (r.items.length ? `<ol>${r.items.map((i) => `<li><a href="${esc(safeUrl(i.url))}" target="_blank" rel="noopener">${esc(i.title || i.url)}</a>
+            <small>${esc([i.author, when(i.publishedAt)].filter(Boolean).join(" · "))}</small></li>`).join("")}</ol>` : "");
+      } else {
+        const r = await api(`/api/admin/ingest/${source}`, {});
+        out.innerHTML = `<span class="sum">Fetched ${r.fetched}, matched ${r.matched} in ${(r.ms / 1000).toFixed(1)} s.</span> Saved to Feedback.`;
+        await loadData();
+      }
+    } catch (err) {
+      out.className = "result err";
+      out.textContent = err.message;
+    }
+  });
+});
+
+$("refresh").addEventListener("click", load);
+// platform, sort and custom dates live behind "More filters"; the button shows how many are in use
+function moreCount() {
+  const n = [$("list-platform").value, $("list-sort").value, $("list-from").value, $("list-to").value].filter(Boolean).length;
+  $("more-filters").textContent = n ? `More filters (${n})` : "More filters";
+}
+$("more-filters").addEventListener("click", () => {
+  const open = $("more-panel").hidden;
+  $("more-panel").hidden = !open;
+  $("more-filters").setAttribute("aria-expanded", String(open));
+});
+["list-platform", "list-sort", "list-from", "list-to"].forEach((id) => $(id).addEventListener("change", moreCount));
+$("list-clear").addEventListener("click", () => setTimeout(moreCount));
+document.querySelectorAll("[data-preset]").forEach((b) => b.addEventListener("click", () => setTimeout(moreCount)));
+// ---- Overview: KPI strip, sentiment trend, top lists ----
+const KPI_ICONS = {
+  mentions: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8M8 13h5"/>',
+  riders: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
+  negative: '<circle cx="12" cy="12" r="9"/><path d="M8 16c1.2-1.5 2.5-2 4-2s2.8.5 4 2M9 9.5h.01M15 9.5h.01"/>',
+  positive: '<circle cx="12" cy="12" r="9"/><path d="M8 14c1.2 1.5 2.5 2 4 2s2.8-.5 4-2M9 9.5h.01M15 9.5h.01"/>',
+  neutral: '<circle cx="12" cy="12" r="9"/><path d="M8 15h8M9 9.5h.01M15 9.5h.01"/>',
+  sorted: '<path d="M12 3l2.5 5.5L20 11l-5.5 2.5L12 19l-2.5-5.5L4 11l5.5-2.5z"/>',
+};
+// sentiment is polarity: green positive, warm-gray neutral midpoint, brick negative
+const SENT = [["positive", "Positive", "#2f8a4f"], ["neutral", "Neutral", "#a39380"], ["negative", "Negative", "#b0412e"]];
+const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+
+function kpi(key, label, num, extra, sub, go) {
+  return `<button type="button" class="kpi" ${go ? `data-kpi="${go}" title="Open these in Feedback"` : "disabled"}>
+    <span class="kpi-ico"><svg viewBox="0 0 24 24" aria-hidden="true">${KPI_ICONS[key]}</svg></span>
+    <span class="kpi-label">${esc(label)}</span>
+    <span class="kpi-num">${num.toLocaleString()}${extra ? `<small>${extra}</small>` : ""}</span>
+    <span class="kpi-sub">${sub}</span></button>`;
+}
+
+function barList(el, list, unit) {
+  const max = Math.max(1, ...list.map((x) => x.value));
+  $(el).innerHTML = list.length
+    ? list.map((x) => `<div class="brow"><span>${esc(x.name)}</span><b>${x.value.toLocaleString()}</b><span class="track"><i style="width:${(x.value / max) * 100}%"></i></span></div>`).join("")
+    : `<p class="empty">No ${unit} in this period yet.</p>`;
+}
+
+function drawTrend(d) {
+  const box = $("trend"), W = Math.max(320, box.clientWidth), H = 280, L = 36, R = 12, T = 12, B = 30;
+  const s = d.series, n = s.length;
+  // y axis top: next "nice" step (1, 2, 5 x 10^n) times 4, so gridlines read 0, 5, 10... or 0, 20, 40...
+  const peak = Math.max(4, ...s.flatMap((p) => [p.positive, p.neutral, p.negative]));
+  const mag = 10 ** Math.floor(Math.log10(peak / 4)), stepY = [1, 2, 5, 10].map((m) => m * mag).find((v) => v * 4 >= peak);
+  const yMax = stepY * 4;
+  const x = (i) => L + (n < 2 ? 0 : (i / (n - 1)) * (W - L - R));
+  const y = (v) => T + (1 - v / yMax) * (H - T - B);
+  const fmt = (t) => new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  let g = "";
+  for (let k = 0; k <= 4; k++) {
+    const v = (yMax / 4) * k;
+    g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" ${k ? 'stroke-dasharray="3 4"' : ""}/>`
+      + `<text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${v}</text>`;
+  }
+  const ticks = Math.min(n, 7);
+  for (let k = 0; k < ticks; k++) {
+    const i = ticks < 2 ? 0 : Math.round((k / (ticks - 1)) * (n - 1));
+    g += `<text x="${x(i)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="var(--muted)">${fmt(s[i].t)}</text>`;
+  }
+  for (const [key, , color] of SENT) {
+    // smooth curve: each segment's control points sit a third of the way along, at the end points' heights (never overshoots below 0)
+    const P = s.map((p, i) => [x(i), y(p[key])]);
+    const d = P.map(([px, py], i) => {
+      if (!i) return `M${px.toFixed(1)},${py.toFixed(1)}`;
+      const [qx, qy] = P[i - 1], dx = (px - qx) / 3;
+      return `C${(qx + dx).toFixed(1)},${qy.toFixed(1)} ${(px - dx).toFixed(1)},${py.toFixed(1)} ${px.toFixed(1)},${py.toFixed(1)}`;
+    }).join("");
+    g += `<path d="${d}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round"/>`;
+  }
+  g += `<line class="tr-x" y1="${T}" y2="${H - B}" stroke="var(--muted)" visibility="hidden"/>`
+    + `<rect class="tr-hit" x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent"/>`;
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Positive, neutral and negative mentions per ${d.bucket}">${g}</svg><div class="tip" hidden></div>`;
+  const tip = box.querySelector(".tip"), line = box.querySelector(".tr-x"), svgEl = box.querySelector("svg"), hit = box.querySelector(".tr-hit");
+  hit.addEventListener("pointermove", (ev) => {
+    const r = svgEl.getBoundingClientRect(), px = ((ev.clientX - r.left) / r.width) * W;
+    const i = Math.max(0, Math.min(n - 1, Math.round(((px - L) / (W - L - R)) * (n - 1))));
+    const p = s[i];
+    line.setAttribute("x1", x(i)); line.setAttribute("x2", x(i)); line.setAttribute("visibility", "visible");
+    tip.hidden = false;
+    tip.style.left = `${(x(i) / W) * 100}%`;
+    tip.style.top = `${(y(Math.max(p.positive, p.neutral, p.negative)) / H) * 100}%`;
+    tip.innerHTML = `<b>${d.bucket === "week" ? "Week of " : ""}${fmt(p.t)}</b>` + SENT.map(([k, lbl]) => `${lbl}: ${p[k]}`).join("<br>");
+  });
+  hit.addEventListener("pointerleave", () => { tip.hidden = true; line.setAttribute("visibility", "hidden"); });
+  const tot = (k) => s.reduce((a, p) => a + p[k], 0);
+  $("trend-legend").innerHTML = SENT.map(([k, lbl, c]) => `<span><i style="background:${c}"></i>${lbl} ${tot(k).toLocaleString()}</span>`).join("");
+}
+
+const CH_NAMES = { instagram: "Instagram", facebook: "Facebook", youtube: "YouTube", linkedin: "LinkedIn", x: "X (Twitter)", reddit: "Reddit", threads: "Threads", web: "Websites & news" };
+// the snippet with the matched words highlighted, so it's clear why a post was picked up
+function markMatch(text, words) {
+  let html = esc(text);
+  for (const w of (words || []).filter((x) => x && !x.includes(" on a post"))) {
+    html = html.replace(new RegExp(esc(w).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), (m) => `<mark>${m}</mark>`);
+  }
+  return html;
+}
+function renderChannels(list) {
+  const when = (t) => new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  $("ov-channels").innerHTML = list.length ? list.map((c) => `<article class="channel">
+      <header><h3>${esc(CH_NAMES[c.name] ?? c.name)}</h3><b>${c.count.toLocaleString()}</b></header>
+      <p class="ch-sum"><span class="pill positive">${c.positive} positive</span><span class="pill negative">${c.negative} negative</span></p>
+      <ul>${c.items.map((i) => `<li>
+        <a href="${esc(safeUrl(i.url))}" target="_blank" rel="noopener">${esc(i.title || i.url)}</a>
+        ${i.snippet ? `<span class="ch-snip">${markMatch(i.snippet, i.matched)}</span>` : ""}
+        ${i.matched?.length ? `<span class="ch-why">Matched: ${esc([...new Map(i.matched.map((w) => [w.toLowerCase(), w])).values()].join(", "))}${
+          // the word is only in Google's description of the page, not in the post's own title: a weak, indirect mention
+          i.snippet && !i.matched.some((w) => (i.title || "").toLowerCase().includes(w.toLowerCase())) ? " · only in Google's description, not the post itself" : ""}</span>` : ""}
+        <small>${esc([i.kind === "comment" ? "comment" : "post", i.author, when(i.at)].filter(Boolean).join(" · "))}${i.sentiment ? ` · <span class="pill ${esc(i.sentiment)}">${esc(i.sentiment)}</span>` : ""}</small>
+      </li>`).join("")}</ul>
+      ${c.count > c.items.length ? `<button type="button" class="link see-all" data-channel="${esc(c.name)}">See all ${c.count.toLocaleString()} →</button>` : ""}
+    </article>`).join("") : `<p class="empty">Nothing in this period yet. Use Find mentions above.</p>`;
+}
+// "See all" opens Feedback filtered to that channel (websites have no platform filter, so they show everything)
+$("ov-channels").addEventListener("click", (e) => {
+  const ch = e.target.closest("[data-channel]")?.dataset.channel;
+  if (!ch) return;
+  $("list-show").value = "all";
+  $("list-sentiment").value = "";
+  $("list-platform").value = [...$("list-platform").options].some((o) => o.value === ch) ? ch : "";
+  $("list-platform").dispatchEvent(new Event("change"));
+  showTab("feedback");
+});
+let lastOverview = null;
+async function loadOverview() {
+  try {
+    const d = await api(`/api/admin/overview?days=${$("ov-days").value}`);
+    lastOverview = d;
+    const k = d.kpis;
+    const neutral = k.sorted - k.positive - k.negative, waiting = k.mentions - k.sorted;
+    const share = (n) => (k.sorted ? `${pct(n, k.sorted)}%` : "");
+    const sub = k.previous == null ? "all time" : `${k.previous.toLocaleString()} in the period before`;
+    const hidden = [k.offTopic && `${k.offTopic.toLocaleString()} not about you`, k.undated && `${k.undated.toLocaleString()} without a date`].filter(Boolean);
+    $("kpi-note").textContent = hidden.length ? `Not counted: ${hidden.join(" · ")}.` : "";
+    $("kpis").innerHTML =
+      kpi("mentions", "Total mentions", k.mentions, "", waiting ? `${waiting.toLocaleString()} waiting for AI` : sub, "all")
+      + kpi("positive", "Positive", k.positive, share(k.positive), "happy or praising", "positive")
+      + kpi("neutral", "Neutral", neutral, share(neutral), "facts, news, questions", "neutral")
+      + kpi("negative", "Negative", k.negative, share(k.negative), "complaints to check", "negative");
+    drawTrend(d);
+    barList("ov-issues", d.issues, "complaints");
+    barList("ov-intents", d.intents, "feedback");
+    barList("ov-platforms", d.platforms, "mentions");
+    renderChannels(d.channels);
+  } catch (err) {
+    $("kpis").innerHTML = `<p class="result err">${esc(err.message)}</p>`;
+  }
+}
+$("ov-days").addEventListener("change", loadOverview);
+$("qf-go").addEventListener("click", (e) => busy(e.target, async () => {
+  const out = $("qf-result"), d = $("qf-days").value;
+  const terms = $("qf-terms").value.split(",").map((t) => t.trim()).filter(Boolean);
+  out.className = "result";
+  out.textContent = "Fetching… this can take a few minutes. You can keep using the page.";
+  try {
+    const r = await api("/api/admin/fetch-all", { terms, days: Number(d), paid: $("qf-paid").checked });
+    const found = r.steps.reduce((a, s) => a + (s.result?.matched ?? 0), 0);
+    const failed = r.steps.filter((s) => !s.ok).map((s) => LABELS[s.name] ?? s.name);
+    out.innerHTML = `<span class="sum">Done. Found ${found.toLocaleString()} mentions.</span>`
+      + (failed.length ? ` Skipped: ${esc(failed.join(", "))} (open Spending or API keys to see why).` : "");
+    $("ov-days").value = d;
+    await loadOverview();
+    load();
+  } catch (err) { out.className = "result err"; out.textContent = err.message; }
+}));
+addEventListener("resize", () => { if (lastOverview && !$("trend").closest("[hidden]")) drawTrend(lastOverview); });
+// a KPI opens the feedback table filtered to it
+$("kpis").addEventListener("click", (e) => {
+  const go = e.target.closest("[data-kpi]")?.dataset.kpi;
+  if (!go) return;
+  $("list-show").value = go === "comments" ? "" : "all";
+  $("list-sentiment").value = ["negative", "positive", "neutral"].includes(go) ? go : "";
+  $("list-sentiment").dispatchEvent(new Event("change"));
+  showTab("feedback");
+});
+const TAB_INTRO = {
+  overview: "Your brand at a glance: how much people talk, how they feel and what about.",
+  feedback: "Rider comments and posts, newest first. Pick a time window and click Fetch all now to get the latest.",
+  fetch: "Where data comes from and how far back to look. Each source can also be run on its own.",
+  listen: "Hashtags, profiles and links to watch, your own accounts, and pages to leave out.",
+  ai: "Describe the brand and the buckets you want; the AI labels sentiment, intent and topic.",
+  spend: "What each API has used, and the caps that stop spending.",
+  keys: "API keys are saved on this computer only.",
+  feed: "What the website shows from the latest mentions.",
+};
+function showTab(tab) {
+  if (!TAB_INTRO[tab]) tab = "overview";
+  document.querySelectorAll("[data-tab]").forEach((el) => { el.hidden = el.dataset.tab !== tab; });
+  document.querySelectorAll("[data-go]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.go === tab)));
+  $("tab-intro").textContent = TAB_INTRO[tab];
+  $("page-title").textContent = document.querySelector(`[data-go="${tab}"] span`).textContent;
+  if (tab === "overview") loadOverview();
+  try { localStorage.setItem("tab", tab); } catch {}
+}
+document.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => { showTab(b.dataset.go); scrollTo(0, 0); }));
+let savedTab = "overview";
+try { savedTab = localStorage.getItem("tab") || savedTab; } catch {}
+showTab(location.hash.slice(1) || savedTab);
+addEventListener("hashchange", () => showTab(location.hash.slice(1)));
+$("fetch-all").addEventListener("click", (e) => busy(e.target, async () => {
+  const out = $("fetch-all-result");
+  out.hidden = false;
+  out.className = "result";
+  out.textContent = "Fetching from every source, then reading comments and sorting. This can take a few minutes…";
+  try {
+    const w = $("fetch-window").value;
+    const r = await api("/api/admin/fetch-all", w === "saved" ? {} : { days: w === "any" ? null : Number(w) });
+    const line = (s) => {
+      const label = LABELS[s.name] ?? s.name;
+      if (!s.ok) return `<li><b>${esc(label)}</b>: <span class="err">${esc(s.error)}</span></li>`;
+      const x = s.result || {};
+      const bits = [x.fetched != null && `fetched ${x.fetched}`, x.matched != null && `saved ${x.matched}`,
+        x.classified != null && `sorted ${x.classified}, ${x.left} left`].filter(Boolean);
+      return `<li><b>${esc(label)}</b>: ${esc(bits.join(", ") || "done")}</li>`;
+    };
+    out.innerHTML = `<span class="sum">Done in ${(r.ms / 1000).toFixed(0)} s.</span><ul>${r.steps.map(line).join("")}</ul>`;
+    await load();
+  } catch (err) { out.className = "result err"; out.textContent = err.message; }
+}));
+$("lim-save").addEventListener("click", saveLimits);
+$("lim-rows").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-toggle]");
+  if (!btn) return;
+  busy(btn, async () => {
+    const out = $("lim-result");
+    try {
+      const r = await api(`/api/admin/limits/${encodeURIComponent(btn.dataset.provider)}/toggle`, { action: btn.dataset.toggle });
+      const name = LIMIT_NAMES[r.provider] ?? r.provider;
+      out.className = "result";
+      out.innerHTML = r.paused
+        ? `<span class="sum">${esc(name)} blocked.</span> No calls go out until you click Unblock.`
+        : r.overrideUntil
+          ? `<span class="sum">${esc(name)} unblocked.</span> Caps are ignored until ${new Date(r.overrideUntil).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}, then they apply again.`
+          : `<span class="sum">${esc(name)} unblocked.</span> Its caps still apply.`;
+      await loadLimits();
+    } catch (err) { out.className = "result err"; out.textContent = err.message; }
+  });
+});
+$("use-refresh").addEventListener("click", loadUsage);
+load();
+</script>
+</body>
+</html>

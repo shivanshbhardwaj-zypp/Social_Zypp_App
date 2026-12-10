@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Social Listener: Server Deployment Report</title>
+<style>
+  @page { size: A4; margin: 22mm 20mm 20mm; }
+  body { margin: 0; font: 10.5pt/1.5 Calibri, "Segoe UI", Arial, sans-serif; color: #111; }
+  h1 { font-size: 18pt; font-weight: 600; margin: 0; }
+  h2 { font-size: 12.5pt; font-weight: 600; margin: 18pt 0 5pt; padding-bottom: 2pt; border-bottom: 1px solid #999; break-after: avoid; }
+  p { margin: 0 0 6pt; }
+  ul, ol { margin: 0 0 6pt; padding-left: 16pt; }
+  li { margin: 0 0 2pt; }
+  code { font: 9.5pt Consolas, "Courier New", monospace; }
+  pre { font: 9pt Consolas, "Courier New", monospace; margin: 2pt 0 8pt 16pt; white-space: pre-wrap; }
+  table { width: 100%; border-collapse: collapse; margin: 4pt 0 8pt; font-size: 10pt; break-inside: avoid; }
+  th, td { text-align: left; vertical-align: top; padding: 3.5pt 6pt; border: 1px solid #bbb; }
+  th { background: #f2f2f2; font-weight: 600; }
+  .meta { margin: 4pt 0 0; color: #444; font-size: 10pt; }
+  .meta td { border: 0; padding: 0 16pt 0 0; }
+  .head { border-bottom: 2px solid #111; padding-bottom: 8pt; margin-bottom: 4pt; }
+  .note { font-size: 9.5pt; color: #444; }
+</style>
+</head>
+<body>
+
+<div class="head">
+  <h1>Social Listener: Server Deployment Report</h1>
+  <table class="meta">
+    <tr><td>Prepared for: Server team, Zypp Electric</td><td>Date: December 2026</td><td>Version: 1.0</td></tr>
+  </table>
+</div>
+
+<h2>1. Purpose</h2>
+<p>This report describes how the Social Listener application is built, how it operates, what it requires from a server, and the steps to move it from the current laptop to the company server on the local network.</p>
+
+<h2>2. Technology</h2>
+<p>The application is written in TypeScript and runs on Node.js 24. It is packaged with Docker Compose as four containers, each set to restart automatically.</p>
+<table>
+  <tr><th style="width:24%">Component</th><th style="width:30%">Technology</th><th>Function</th></tr>
+  <tr><td>Web server (API)</td><td>Fastify (Node.js)</td><td>Serves the dashboard and its actions on port 3001</td></tr>
+  <tr><td>Dashboard</td><td>HTML page, plain JavaScript</td><td>User interface at <code>http://&lt;server-ip&gt;:3001/admin</code></td></tr>
+  <tr><td>Database</td><td>PostgreSQL 16, via Prisma</td><td>Stores mentions, settings, usage counts and spending caps</td></tr>
+  <tr><td>Job queue</td><td>Redis 7, via BullMQ</td><td>Holds the schedule of automatic fetches</td></tr>
+  <tr><td>Worker</td><td>Node.js (same code base)</td><td>Runs scheduled fetches and AI classification in the background</td></tr>
+</table>
+
+<p>External services used:</p>
+<table>
+  <tr><th style="width:24%">Service</th><th style="width:30%">Purpose</th><th>Cost / status</th></tr>
+  <tr><td>SerpAPI</td><td>Google search results</td><td>Free tier (100 searches/month); key currently not set</td></tr>
+  <tr><td>Apify</td><td>Instagram, Facebook and social search</td><td>Paid; capped at 25 runs/day and USD 20/month</td></tr>
+  <tr><td>OpenRouter</td><td>AI classification of mentions</td><td>Free models only; key set</td></tr>
+  <tr><td>Gemini, YouTube, Reddit, Meta</td><td>Optional additional sources</td><td>Free; keys not set</td></tr>
+</table>
+
+<h2>3. How it works</h2>
+<ol>
+  <li><b>Fetch.</b> A fetch starts when a user clicks Fetch, or on schedule (Apify and Google daily, YouTube every 6 hours).</li>
+  <li><b>Filter.</b> A result is kept only if the brand name appears in the post's own text, it has a publish date inside the chosen window, it does not come from the company's own pages, and it is not a duplicate.</li>
+  <li><b>Store.</b> Accepted results are saved in PostgreSQL.</li>
+  <li><b>Classify.</b> New mentions are sent to the AI in batches of 20 and labelled with category, sentiment, intent, topic and whether the writer is a rider. Mentions of unrelated people with the same name are marked "Not about us" and excluded from reporting.</li>
+  <li><b>Report.</b> The dashboard shows key figures, the sentiment trend, results by channel and the full feedback list.</li>
+</ol>
+<p>Every paid call is checked against its spending cap first; when a cap is reached, that service stops and the rest continue.</p>
+
+<h2>4. Server requirements</h2>
+<table>
+  <tr><th style="width:24%">Item</th><th>Requirement</th></tr>
+  <tr><td>Operating system</td><td>Linux (Ubuntu 22.04 or 24.04) recommended; Windows Server with Docker is supported</td></tr>
+  <tr><td>Software</td><td>Docker Engine with the Compose plugin</td></tr>
+  <tr><td>Hardware</td><td>2 CPU cores, 2–4 GB RAM, about 10 GB disk</td></tr>
+  <tr><td>Outbound network</td><td>HTTPS access to the external services listed in section 2</td></tr>
+  <tr><td>Inbound network</td><td>TCP port 3001, from the office network only</td></tr>
+  <tr><td>IP address</td><td>Fixed (static or reserved) so the link does not change</td></tr>
+</table>
+<p>PostgreSQL and Redis are bound to the server itself and are not reachable from the network.</p>
+
+<h2>5. Deployment steps</h2>
+<p>Run all commands from the project folder.</p>
+<ol>
+  <li><b>Copy the project</b> to the server, excluding <code>node_modules</code> and <code>*.log</code> files. Include <code>.env</code>, which holds the API keys and must be handled as confidential.</li>
+  <li><b>Back up the existing data</b> on the laptop:
+    <pre>docker compose exec -T postgres pg_dump -U listener listener &gt; backup.sql</pre>
+    The backup contains names, comments and profile links of members of the public; store it securely and delete spare copies after the move.</li>
+  <li><b>Start the database</b> on the server:
+    <pre>docker compose up -d postgres redis</pre></li>
+  <li><b>Restore the data:</b>
+    <pre>docker compose exec -T postgres psql -U listener listener &lt; backup.sql</pre></li>
+  <li><b>Build and start the application:</b>
+    <pre>docker compose up -d --build</pre></li>
+  <li><b>Verify</b> by opening <code>http://&lt;server-ip&gt;:3001/admin</code>. On Linux, enable Docker at boot with <code>sudo systemctl enable docker</code> so the service returns after a restart.</li>
+</ol>
+
+<h2>6. Actions required before go-live</h2>
+<table>
+  <tr><th style="width:5%">#</th><th style="width:30%">Action</th><th>Reason</th></tr>
+  <tr><td>1</td><td>Add login protection to the dashboard</td><td>There is currently no login. Anyone who can reach the link can change API keys or start paid fetches.</td></tr>
+  <tr><td>2</td><td>Restrict port 3001 to the office network</td><td>The application must not be reachable from the internet.</td></tr>
+  <tr><td>3</td><td>Access it by IP address</td><td>The application accepts private IP addresses only; a host name such as <code>listener.zypp.local</code> is refused until it is added.</td></tr>
+  <tr><td>4</td><td>Add the SerpAPI key</td><td>The key is empty, so Google search does not run.</td></tr>
+  <tr><td>5</td><td>Update the website feed address</td><td>If the KaashSeAkash website reads from <code>127.0.0.1:3001</code>, point it to the server.</td></tr>
+  <tr><td>6</td><td>Stop the laptop copy</td><td>Run <code>docker compose down</code> on the laptop so two copies do not fetch and spend at the same time.</td></tr>
+</table>
+
+<h2>7. Operations</h2>
+<table>
+  <tr><th style="width:30%">Task</th><th>Command</th></tr>
+  <tr><td>Check status</td><td><code>docker compose ps</code></td></tr>
+  <tr><td>View recent logs</td><td><code>docker compose logs --tail 50 api worker</code></td></tr>
+  <tr><td>After changing an API key</td><td><code>docker compose restart worker</code></td></tr>
+  <tr><td>After a code update</td><td><code>docker compose up -d --build</code></td></tr>
+  <tr><td>Daily backup</td><td><code>docker compose exec -T postgres pg_dump -U listener listener &gt; backup.sql</code></td></tr>
+</table>
+
+<h2>8. Open items</h2>
+<ul>
+  <li>Server operating system, network rules and user access are to be confirmed by the server team.</li>
+  <li>Restoring a backup into a new database has not yet been tested.</li>
+</ul>
+
+</body>
+</html>

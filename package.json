@@ -1,0 +1,27 @@
+{
+  "name": "social-listener",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "db:up": "docker compose up -d",
+    "db:migrate": "prisma migrate dev",
+    "seed": "tsx --env-file=.env scripts/seed.ts",
+    "smoke": "tsx --env-file=.env scripts/smoke.ts",
+    "dedupe-check": "tsx --env-file=.env scripts/dedupe-check.ts",
+    "api": "tsx --env-file=.env src/api.ts",
+    "worker": "tsx --env-file=.env src/worker.ts",
+    "test": "tsx --env-file=.env --test src/ingest.test.ts src/classify.test.ts src/openrouter.test.ts src/meta.test.ts",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.19.3",
+    "bullmq": "^6.3.11",
+    "fastify": "^5.12.5"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.4",
+    "prisma": "^6.19.3",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

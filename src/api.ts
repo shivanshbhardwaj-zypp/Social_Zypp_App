@@ -48,4 +48,4 @@ app.get("/api/site-feed", async () => {
   };
 });
 
-await app.listen({ port: Number(process.env.PORT || 3001), host: process.env.LAN === "on" ? "0.0.0.0" : "127.0.0.1" });
+await app.listen({ port: Number(process.env.PORT || 3001), host: process.env.LAN === "on" || process.env.PUBLIC_HOST ? "0.0.0.0" : "127.0.0.1" });

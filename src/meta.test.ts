@@ -30,3 +30,17 @@ test("instagram posts map to links with authors", () => {
   assert.equal(m.url, "https://www.instagram.com/p/xyz/");
   assert.equal(m.authorUrl, "https://www.instagram.com/fan");
 });
+
+test("console gate: localhost open, public host needs the password, unknown hosts refused", async () => {
+  const { gate } = await import("./admin");
+  Object.assign(process.env, { PUBLIC_HOST: "listener.example.com", ADMIN_PASSWORD: "s3cret" });
+  const basic = (p: string) => "Basic " + Buffer.from("admin:" + p).toString("base64");
+  assert.equal(gate({ host: "127.0.0.1:3001" }), 0);
+  assert.equal(gate({ host: "listener.example.com" }), 401);
+  assert.equal(gate({ host: "listener.example.com", authorization: basic("nope") }), 401);
+  assert.equal(gate({ host: "listener.example.com", authorization: basic("s3cret") }), 0);
+  assert.equal(gate({ host: "listener.example.com", origin: "https://evil.com", authorization: basic("s3cret") }), 403);
+  assert.equal(gate({ host: "evil.com" }), 403);
+  process.env.ADMIN_PASSWORD = "";
+  assert.equal(gate({ host: "listener.example.com", authorization: basic("") }), 401);
+});

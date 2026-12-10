@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type { Prisma } from "@prisma/client";
 import { readFile, writeFile } from "node:fs/promises";
 import { connect } from "node:net";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { prisma, ingest, isExcluded, matchTargets } from "./ingest";
 import { youtube } from "./adapters/youtube";
@@ -150,6 +151,28 @@ const LOCAL_HOST = LAN
 const LOCAL_ORIGIN = LAN
   ? /^http:\/\/(127\.0\.0\.1|localhost|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/
   : /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/;
+// PUBLIC_HOST = your server's domain(s), comma list; on those the console asks for ADMIN_PASSWORD
+const hostOf = (h: string) => h.replace(/:\d+$/, "").toLowerCase();
+const sha = (v: string) => createHash("sha256").update(v).digest();
+
+function passwordOk(auth: string | undefined) {
+  const want = process.env.ADMIN_PASSWORD || "";
+  if (!want || !auth?.startsWith("Basic ")) return false;
+  const given = Buffer.from(auth.slice(6), "base64").toString("utf8").split(":").slice(1).join(":");
+  return timingSafeEqual(sha(given), sha(want));
+}
+
+// 0 = let through, otherwise the status code to refuse with
+export function gate(headers: { host?: string; origin?: string; authorization?: string }): 0 | 401 | 403 {
+  const publicHosts = (process.env.PUBLIC_HOST || "").split(",").map((h) => hostOf(h.trim())).filter(Boolean);
+  const { host = "", origin } = headers;
+  if (publicHosts.includes(hostOf(host))) {
+    if (origin && !publicHosts.includes(URL.canParse(origin) ? new URL(origin).hostname : "")) return 403;
+    return passwordOk(headers.authorization) ? 0 : 401;
+  }
+  return LOCAL_HOST.test(host) && (!origin || LOCAL_ORIGIN.test(origin)) ? 0 : 403;
+}
+
 const INTERNAL: Prisma.MentionWhereInput = { entity: { workspace: { slug: "internal" } } };
 
 const hint = (value: string, secret: boolean) =>
@@ -207,14 +230,15 @@ function parseRules(body: any): { context: string; categories: Category[] } | st
   return { context, categories };
 }
 
-// Local testing only: it writes secrets and spends API quota, so it refuses anything not on localhost.
+// It writes secrets and spends API quota: localhost/LAN only, or PUBLIC_HOST behind ADMIN_PASSWORD.
 export function registerAdmin(app: FastifyInstance) {
   app.addHook("onRequest", async (req, reply) => {
     if (!req.url.startsWith("/admin") && !req.url.startsWith("/api/admin")) return;
-    const origin = req.headers.origin;
-    if (!LOCAL_HOST.test(req.headers.host ?? "") || (origin && !LOCAL_ORIGIN.test(origin))) {
-      return reply.code(403).send({ error: "The test bench only answers on localhost." });
+    const refused = gate(req.headers);
+    if (refused === 401) {
+      return reply.code(401).header("WWW-Authenticate", 'Basic realm="Social Listener"').send({ error: "Sign in with the admin password." });
     }
+    if (refused) return reply.code(403).send({ error: "This address isn't allowed. Add it to PUBLIC_HOST." });
     // JSON forces a CORS preflight, so another website can't trigger these with a plain form post
     if (req.method === "POST" && !req.headers["content-type"]?.startsWith("application/json")) {
       return reply.code(415).send({ error: "Send JSON." });

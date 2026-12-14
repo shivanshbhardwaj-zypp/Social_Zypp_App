@@ -164,16 +164,20 @@ function signedIn(auth: string | undefined, userVar: string, passVar: string) {
   return timingSafeEqual(sha(rest.join(":")), sha(want)) && userOk;
 }
 
+type Headers = { host?: string; origin?: string; authorization?: string };
+
+// The page at /admin calls /admin/api/*, so the server can tell it from the view-only page at /, which calls /api/admin/*
+export const rewriteUrl = (req: { url?: string }) => (req.url ?? "/").replace(/^\/admin\/api\//, "/api/admin/");
+
 // 0 = let through, otherwise the status code to refuse with.
-// Viewers (VIEWER_PASSWORD) may only read: every POST fetches, spends quota or changes settings.
-export function gate(headers: { host?: string; origin?: string; authorization?: string }, method = "GET"): 0 | 401 | 403 {
+// admin = the request came through /admin: admin sign-in only. Otherwise admin or viewer may sign in.
+export function gate(headers: Headers, admin: boolean): 0 | 401 | 403 {
   const publicHosts = (process.env.PUBLIC_HOST || "").split(",").map((h) => hostOf(h.trim())).filter(Boolean);
   const { host = "", origin } = headers;
   if (publicHosts.includes(hostOf(host))) {
     if (origin && !publicHosts.includes(URL.canParse(origin) ? new URL(origin).hostname : "")) return 403;
     if (signedIn(headers.authorization, "ADMIN_USER", "ADMIN_PASSWORD")) return 0;
-    if (signedIn(headers.authorization, "VIEWER_USER", "VIEWER_PASSWORD")) return method === "GET" || method === "HEAD" ? 0 : 403;
-    return 401;
+    return !admin && signedIn(headers.authorization, "VIEWER_USER", "VIEWER_PASSWORD") ? 0 : 401;
   }
   return LOCAL_HOST.test(host) && (!origin || LOCAL_ORIGIN.test(origin)) ? 0 : 403;
 }
@@ -238,19 +242,30 @@ function parseRules(body: any): { context: string; categories: Category[] } | st
 // It writes secrets and spends API quota: localhost/LAN only, or PUBLIC_HOST behind ADMIN_PASSWORD.
 export function registerAdmin(app: FastifyInstance) {
   app.addHook("onRequest", async (req, reply) => {
-    if (!req.url.startsWith("/admin") && !req.url.startsWith("/api/admin")) return;
-    const refused = gate(req.headers, req.method);
+    // the matched route, not the typed URL: /%61dmin also reaches /admin
+    const route = req.routeOptions.url ?? "";
+    if (route !== "/" && !route.startsWith("/admin") && !route.startsWith("/api/admin")) return;
+    const admin = route.startsWith("/admin") || req.originalUrl.startsWith("/admin/api/");
+    const refused = gate(req.headers, admin);
     if (refused === 401) {
-      return reply.code(401).header("WWW-Authenticate", 'Basic realm="Social Listener"').send({ error: "Sign in with the admin password." });
+      // separate realms, so the browser keeps the two sign-ins apart
+      const realm = admin ? "Social Listener admin" : "Social Listener";
+      return reply.code(401).header("WWW-Authenticate", `Basic realm="${realm}"`).send({ error: `Sign in with the ${admin ? "admin" : "viewer"} password.` });
     }
-    if (refused) return reply.code(403).send({ error: "Not allowed: view-only sign-in, or this address isn't in PUBLIC_HOST." });
+    if (refused) return reply.code(403).send({ error: "This address isn't allowed. Add it to PUBLIC_HOST." });
+    // every POST fetches, spends quota or changes settings
+    if (!admin && req.method !== "GET" && req.method !== "HEAD") {
+      return reply.code(403).send({ error: "Not allowed: this page is view-only. Admins can do this at /admin." });
+    }
     // JSON forces a CORS preflight, so another website can't trigger these with a plain form post
     if (req.method === "POST" && !req.headers["content-type"]?.startsWith("application/json")) {
       return reply.code(415).send({ error: "Send JSON." });
     }
   });
 
-  app.get("/admin", async (_req, reply) => reply.type("text/html; charset=utf-8").send(await readFile(PAGE, "utf8")));
+  for (const path of ["/", "/admin", "/admin/"]) {
+    app.get(path, async (_req, reply) => reply.type("text/html; charset=utf-8").send(await readFile(PAGE, "utf8")));
+  }
 
   app.get("/api/admin/status", async () => {
     const [db, redis] = await Promise.all([prisma.$queryRaw`SELECT 1`.then(() => true, () => false), redisUp()]);

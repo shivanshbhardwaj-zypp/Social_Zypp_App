@@ -1,10 +1,10 @@
 import Fastify from "fastify";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./ingest";
-import { registerAdmin } from "./admin";
+import { registerAdmin, rewriteUrl } from "./admin";
 import { OFF_TOPIC } from "./classify";
 
-const app = Fastify({ logger: true });
+const app = Fastify({ logger: true, rewriteUrl });
 if (process.env.ADMIN_PAGE === "on") registerAdmin(app);
 
 app.get("/api/mentions/summary", async () => {

@@ -794,8 +794,11 @@ function toast(msg) {
   toast.timer = setTimeout(() => t.classList.remove("show"), 3000);
 }
 
+// at /admin, go through /admin/api: the server allows changes only there
+const apiUrl = (path) => location.pathname.startsWith("/admin") ? path.replace("/api/admin/", "/admin/api/") : path;
+
 async function api(path, body) {
-  const res = await fetch(path, body === undefined ? {} : {
+  const res = await fetch(apiUrl(path), body === undefined ? {} : {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
@@ -1007,7 +1010,7 @@ function listQuery() {
   const preset = presetOf();
   document.querySelectorAll("[data-preset]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.preset === preset)));
   const s = p.toString();
-  $("download").href = `/api/admin/export.csv${s ? `?${s}` : ""}`;
+  $("download").href = apiUrl(`/api/admin/export.csv${s ? `?${s}` : ""}`);
   return s ? `?${s}` : "";
 }
 

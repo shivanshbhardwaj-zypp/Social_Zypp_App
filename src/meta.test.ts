@@ -1,6 +1,7 @@
 // no network: checks how Graph API replies become mentions
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import Fastify from "fastify";
 import { ownComments, igPost } from "./adapters/meta";
 
 test("own-post comments keep riders, drop your replies and empty ones", () => {
@@ -31,29 +32,42 @@ test("instagram posts map to links with authors", () => {
   assert.equal(m.authorUrl, "https://www.instagram.com/fan");
 });
 
-test("console gate: localhost open, public host needs the password, unknown hosts refused", async () => {
-  const { gate } = await import("./admin");
-  Object.assign(process.env, { PUBLIC_HOST: "listener.example.com", ADMIN_PASSWORD: "s3cret" });
-  const basic = (p: string) => "Basic " + Buffer.from("admin:" + p).toString("base64");
-  assert.equal(gate({ host: "127.0.0.1:3001" }), 0);
-  assert.equal(gate({ host: "listener.example.com" }), 401);
-  assert.equal(gate({ host: "listener.example.com", authorization: basic("nope") }), 401);
-  assert.equal(gate({ host: "listener.example.com", authorization: basic("s3cret") }), 0);
-  assert.equal(gate({ host: "listener.example.com", origin: "https://evil.com", authorization: basic("s3cret") }), 403);
-  assert.equal(gate({ host: "evil.com" }), 403);
-  process.env.ADMIN_USER = "zypp";
-  assert.equal(gate({ host: "listener.example.com", authorization: basic("s3cret") }), 401);
-  const as = (u: string) => "Basic " + Buffer.from(u + ":s3cret").toString("base64");
-  assert.equal(gate({ host: "listener.example.com", authorization: as("listener.example.com") }), 401);
-  assert.equal(gate({ host: "listener.example.com", authorization: as("zypp") }), 0);
-  Object.assign(process.env, { VIEWER_USER: "team", VIEWER_PASSWORD: "look" });
-  const viewer = "Basic " + Buffer.from("team:look").toString("base64");
-  const h = { host: "listener.example.com", authorization: viewer };
-  assert.equal(gate(h, "GET"), 0);
-  assert.equal(gate(h, "POST"), 403);
-  assert.equal(gate({ ...h, authorization: as("zypp") }, "POST"), 0);
-  Object.assign(process.env, { VIEWER_USER: "", VIEWER_PASSWORD: "" });
-  process.env.ADMIN_USER = "";
-  process.env.ADMIN_PASSWORD = "";
-  assert.equal(gate({ host: "listener.example.com", authorization: basic("") }), 401);
+test("/ is view-only, /admin needs the admin sign-in, unknown hosts refused", async () => {
+  const { registerAdmin, rewriteUrl } = await import("./admin");
+  Object.assign(process.env, {
+    PUBLIC_HOST: "listener.example.com", ADMIN_USER: "zypp", ADMIN_PASSWORD: "s3cret", VIEWER_USER: "team", VIEWER_PASSWORD: "look",
+  });
+  const app = Fastify({ rewriteUrl });
+  registerAdmin(app);
+  const basic = (v: string) => "Basic " + Buffer.from(v).toString("base64");
+  const admin = basic("zypp:s3cret"), viewer = basic("team:look");
+  // bad rules get a 400 from the handler itself, so 400 = the request got past the gate, without touching the database
+  const call = async (url: string, authorization = "", method: "GET" | "POST" = "GET", more = {}) =>
+    (await app.inject({
+      url, method, headers: { host: "listener.example.com", authorization, ...more },
+      ...(method === "POST" ? { payload: { categories: "bad" } } : {}),
+    })).statusCode;
+
+  assert.equal(await call("/"), 401);
+  assert.equal(await call("/", viewer), 200);
+  assert.equal(await call("/", admin), 200);
+  assert.equal(await call("/api/admin/rules", viewer, "POST"), 403);
+
+  for (const url of ["/admin", "/admin/", "/%61dmin"]) {
+    assert.equal(await call(url), 401, url);
+    assert.equal(await call(url, viewer), 401, url);
+    assert.equal(await call(url, admin), 200, url);
+  }
+  assert.equal(await call("/admin/api/rules", viewer, "POST"), 401);
+  assert.equal(await call("/admin/api/rules", admin, "POST"), 400);
+  assert.equal(await call("/api/%61dmin/status"), 401);
+  assert.equal(await call("/admin", basic("listener.example.com:s3cret")), 401);
+
+  assert.equal(await call("/admin", admin, "GET", { origin: "https://evil.com" }), 403);
+  assert.equal(await call("/admin", admin, "GET", { host: "evil.com" }), 403);
+  assert.equal(await call("/admin/api/rules", "", "POST", { host: "127.0.0.1:3001" }), 400);
+  Object.assign(process.env, { ADMIN_USER: "", ADMIN_PASSWORD: "", VIEWER_USER: "", VIEWER_PASSWORD: "" });
+  assert.equal(await call("/admin", basic(":")), 401);
+  assert.equal(await call("/", basic(":")), 401);
+  await app.close();
 });

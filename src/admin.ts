@@ -151,26 +151,29 @@ const LOCAL_HOST = LAN
 const LOCAL_ORIGIN = LAN
   ? /^http:\/\/(127\.0\.0\.1|localhost|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/
   : /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/;
-// PUBLIC_HOST = your server's domain(s), comma list; on those the console asks for ADMIN_PASSWORD
+// PUBLIC_HOST = your server's domain(s), comma list; on those the console asks for the admin or viewer sign-in
 const hostOf = (h: string) => h.replace(/:\d+$/, "").toLowerCase();
 const sha = (v: string) => createHash("sha256").update(v).digest();
 
-function passwordOk(auth: string | undefined) {
-  const want = process.env.ADMIN_PASSWORD || "";
+// ADMIN_USER/VIEWER_USER are their own settings, never taken from PUBLIC_HOST; blank user = any username
+function signedIn(auth: string | undefined, userVar: string, passVar: string) {
+  const want = process.env[passVar] || "";
   if (!want || !auth?.startsWith("Basic ")) return false;
   const [user, ...rest] = Buffer.from(auth.slice(6), "base64").toString("utf8").split(":");
-  // ADMIN_USER is its own setting, never taken from PUBLIC_HOST; blank = any username
-  const userOk = timingSafeEqual(sha(user), sha(process.env.ADMIN_USER || user));
+  const userOk = timingSafeEqual(sha(user), sha(process.env[userVar] || user));
   return timingSafeEqual(sha(rest.join(":")), sha(want)) && userOk;
 }
 
-// 0 = let through, otherwise the status code to refuse with
-export function gate(headers: { host?: string; origin?: string; authorization?: string }): 0 | 401 | 403 {
+// 0 = let through, otherwise the status code to refuse with.
+// Viewers (VIEWER_PASSWORD) may only read: every POST fetches, spends quota or changes settings.
+export function gate(headers: { host?: string; origin?: string; authorization?: string }, method = "GET"): 0 | 401 | 403 {
   const publicHosts = (process.env.PUBLIC_HOST || "").split(",").map((h) => hostOf(h.trim())).filter(Boolean);
   const { host = "", origin } = headers;
   if (publicHosts.includes(hostOf(host))) {
     if (origin && !publicHosts.includes(URL.canParse(origin) ? new URL(origin).hostname : "")) return 403;
-    return passwordOk(headers.authorization) ? 0 : 401;
+    if (signedIn(headers.authorization, "ADMIN_USER", "ADMIN_PASSWORD")) return 0;
+    if (signedIn(headers.authorization, "VIEWER_USER", "VIEWER_PASSWORD")) return method === "GET" || method === "HEAD" ? 0 : 403;
+    return 401;
   }
   return LOCAL_HOST.test(host) && (!origin || LOCAL_ORIGIN.test(origin)) ? 0 : 403;
 }
@@ -236,11 +239,11 @@ function parseRules(body: any): { context: string; categories: Category[] } | st
 export function registerAdmin(app: FastifyInstance) {
   app.addHook("onRequest", async (req, reply) => {
     if (!req.url.startsWith("/admin") && !req.url.startsWith("/api/admin")) return;
-    const refused = gate(req.headers);
+    const refused = gate(req.headers, req.method);
     if (refused === 401) {
       return reply.code(401).header("WWW-Authenticate", 'Basic realm="Social Listener"').send({ error: "Sign in with the admin password." });
     }
-    if (refused) return reply.code(403).send({ error: "This address isn't allowed. Add it to PUBLIC_HOST." });
+    if (refused) return reply.code(403).send({ error: "Not allowed: view-only sign-in, or this address isn't in PUBLIC_HOST." });
     // JSON forces a CORS preflight, so another website can't trigger these with a plain form post
     if (req.method === "POST" && !req.headers["content-type"]?.startsWith("application/json")) {
       return reply.code(415).send({ error: "Send JSON." });

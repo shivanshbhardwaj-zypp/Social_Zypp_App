@@ -46,6 +46,13 @@ test("console gate: localhost open, public host needs the password, unknown host
   const as = (u: string) => "Basic " + Buffer.from(u + ":s3cret").toString("base64");
   assert.equal(gate({ host: "listener.example.com", authorization: as("listener.example.com") }), 401);
   assert.equal(gate({ host: "listener.example.com", authorization: as("zypp") }), 0);
+  Object.assign(process.env, { VIEWER_USER: "team", VIEWER_PASSWORD: "look" });
+  const viewer = "Basic " + Buffer.from("team:look").toString("base64");
+  const h = { host: "listener.example.com", authorization: viewer };
+  assert.equal(gate(h, "GET"), 0);
+  assert.equal(gate(h, "POST"), 403);
+  assert.equal(gate({ ...h, authorization: as("zypp") }, "POST"), 0);
+  Object.assign(process.env, { VIEWER_USER: "", VIEWER_PASSWORD: "" });
   process.env.ADMIN_USER = "";
   process.env.ADMIN_PASSWORD = "";
   assert.equal(gate({ host: "listener.example.com", authorization: basic("") }), 401);
